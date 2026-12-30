@@ -7,3 +7,11 @@ build/
 .vs/
 bin/
 obj/
+
+Dados/
+audit/evidence/
+*.sqlite*
+*.exp
+.env*
+*.msi
+*.zip

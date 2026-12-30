@@ -110,7 +110,7 @@ partial class Radar {
  }
  internal string[] OreLabels {get{return labels;}}
  internal void ApplyOres(int mask){SelectOres(mask);SaveSelection();Normal();}
- internal void Normal(){if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
+ internal void Normal(){selectedDeath=null;NewDeath=false;if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
  internal string BaseLabel {get{return trail.home==null?"Marcar base":"Limpar base";}}
  internal string AudioLabel {get{return pulse.Failed?"Erro no som do Warden · reconfigurar":pulse.Enabled?"Silenciar Warden":"Ativar som do Warden";}}
  internal bool HasManual {get{return recovery.target!=null;}}
@@ -167,6 +167,10 @@ partial class Radar {
     v.Aim=v.Block(drops.goal,"Grupo de itens",drops.best.Count+" pilhas em 5 m");v.Add(v.Aim);
     v.Extra=String.Join("   ",drops.best.GroupBy(i=>i.Label).Select(g=>g.Key+" ×"+g.Count()));
    }
+  }else if(recovery.active&&selectedDeath!=null){
+   v.Title="Resgate · histórico";
+   v.Aim=v.Block(selectedDeath.At,selectedDeath.Label,DeathHint);v.Add(v.Aim);
+   v.Extra=here.SequenceEqual(selectedDeath.At)?"Chegou ao ponto · itens não confirmados":(NewDeath?"Nova morte · mantido o destino · ":"")+DeathHint;
   }else if(recovery.active){
    v.Title=UsingCompass?"Última morte":"Retorno aos itens";v.Empty="Sem ponto salvo";
    var dest=UsingCompass?compass.point:manualView?recovery.target:null;
@@ -231,8 +235,9 @@ partial class Radar {
     v.Extra=here.SequenceEqual(trail.home)?"Você chegou à base":"Base  ·  "+h.XYZ+"   ·   "+v.Turn(h)+"   ·   "+h.Distance.ToString("0.0")+" m";
    }
   }
-  if(!Returning&&!showTrail&&!String.IsNullOrEmpty(route.Message))v.Extra=route.Message;
-  if(recovery.active&&FlightStatus.StartsWith("Falha"))v.Extra=FlightStatus;
+  if(!Returning&&!showTrail&&!recovery.active&&!String.IsNullOrEmpty(route.Message))v.Extra=route.Message;
+  if(selectedDeath==null&&recovery.active&&FlightStatus.StartsWith("Falha"))v.Extra=FlightStatus;
+  if(HistoryError!="")v.Extra="Histórico não salvo · "+HistoryError;
   if(threat!=null)v.Dots.Add(new Signal("Warden",v.X+threat.dx,v.Y+threat.dy,v.Z+threat.dz,"FF6B6B","⚠"));
   return v;
  }

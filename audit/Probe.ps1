@@ -5,7 +5,7 @@ try{
  $build="build/probe-$Label"
  New-Item -ItemType Directory -Force $build|Out-Null
  $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
- & "$fx\csc.exe" /nologo "/lib:$fx\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /main:Probe "/out:$build\Probe.exe" "$PSScriptRoot\Probe.cs" MicroHud.cs Unified.cs Controls.cs DeckView.cs DeckData.cs Expedition.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico Places.cs WorldMenu.cs ShortcutMap.cs Health.cs EngineClient.cs Core\Navigation.cs Session.cs src\Radar.cs fauna\Fauna.cs
+ & "$fx\csc.exe" /nologo "/lib:$fx\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /main:Probe "/out:$build\Probe.exe" "$PSScriptRoot\Probe.cs" MicroHud.cs Unified.cs Controls.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico Places.cs WorldMenu.cs ShortcutMap.cs Health.cs EngineClient.cs Core\Navigation.cs Session.cs src\Radar.cs fauna\Fauna.cs
  if($LASTEXITCODE){throw 'compile'}
  if($RenderOnly){
   & "$build/Probe.exe" render |Tee-Object "$PSScriptRoot/evidence/$Label-render.txt"

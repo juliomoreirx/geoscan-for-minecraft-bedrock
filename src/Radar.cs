@@ -393,8 +393,8 @@ partial class Radar:Form {
  bool showDrops;
  Drops drops=new Drops();
  void ToggleDrops(){if(Discreet)return;showSites=false;showDrops=!showDrops;Invalidate();}
- void ToggleRecovery(){showSites=false;showDrops=false;recovery.active=(manualView&&compass.point!=null)||!recovery.active;manualView=recovery.active&&compass.point==null&&recovery.target!=null;Invalidate();}
- void MarkRecovery(){showSites=false;showDrops=false;manualView=true;recovery.Save(recovery.last,DateTime.UtcNow,true);Invalidate();}
+ void ToggleRecovery(){ClearDestination();showSites=false;showDrops=false;recovery.active=(manualView&&compass.point!=null)||!recovery.active;manualView=recovery.active&&compass.point==null&&recovery.target!=null;Invalidate();}
+ void MarkRecovery(){ClearDestination();showSites=false;showDrops=false;manualView=true;recovery.Save(recovery.last,DateTime.UtcNow,true);Invalidate();}
 
  readonly Trail trail=new Trail();
  bool showTrail;
@@ -562,7 +562,7 @@ partial class Radar:Form {
  ContextMenuStrip BuildMenu(){
   var menu=new ContextMenuStrip();
   var filterItem=new ToolStripMenuItem("Selecionar minérios ("+shortcuts.Hint('F')+")",null,(o,e)=>OpenSelector());
-  var trailItem=new ToolStripMenuItem("Histórico / Radar ("+shortcuts.Hint('H')+")",null,(o,e)=>{showSites=false;showDrops=false;recovery.active=false;returnHome=false;showTrail=!showTrail;Invalidate();});
+  var trailItem=new ToolStripMenuItem("Histórico / Radar ("+shortcuts.Hint('H')+")",null,(o,e)=>{showSites=false;showDrops=false;recovery.active=false;ClearDestination();returnHome=false;showTrail=!showTrail;Invalidate();});
   var homeItem=new ToolStripMenuItem("Marcar base ("+shortcuts.Hint('B')+")",null,(o,e)=>ToggleHomeNow());
   var focusItem=new ToolStripMenuItem("Alternar foco ("+shortcuts.Hint('M')+")",null,(o,e)=>NextFilter());
   var externalItem=new ToolStripMenuItem("Janela externa (fora do Minecraft)",null,(o,e)=>SetDetached(!detached));
@@ -665,7 +665,7 @@ partial class Radar:Form {
    else if(m.WParam.ToInt32()==7&&active)MarkRecovery();
    else if(m.WParam.ToInt32()==1)AskExit();
    else if(m.WParam.ToInt32()==2&&active){
-    showSites=false;showDrops=false;recovery.active=false;returnHome=false;showTrail=!showTrail;Invalidate();
+    showSites=false;showDrops=false;recovery.active=false;ClearDestination();returnHome=false;showTrail=!showTrail;Invalidate();
    }else if(m.WParam.ToInt32()==3&&active){
     ToggleHomeNow();
    }else if(m.WParam.ToInt32()==4&&active){

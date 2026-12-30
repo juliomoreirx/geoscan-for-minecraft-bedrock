@@ -18,7 +18,7 @@ partial class Radar {
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.3.1 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.4 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+
@@ -173,6 +173,7 @@ partial class Unified {
   add("Agora","Mostrar só Fauna",()=>Select(2));
   add("Agora",radar.HudOn?"Desligar micro HUD":"Ligar micro HUD",radar.SwitchHud);
   add("Lugares",radar.BaseLabel,()=>go("base"));
+  add("Lugares","Histórico de mortes · escolher destino",DeathPicker);
   add("Lugares","Última morte",()=>go("death"));
   add("Lugares","Salvar ponto manual",()=>go("mark"));
   if(radar.HasManual)add("Lugares","Ver ponto manual",()=>go("manual"));

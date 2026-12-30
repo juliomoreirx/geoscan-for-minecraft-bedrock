@@ -9,6 +9,9 @@ using System.Runtime.InteropServices;
 using Forms=System.Windows.Forms;
 using System.Windows.Threading;
 
+partial class Radar {
+ internal void BindTest(Places world){world.Create();SetWorld(world);}
+}
 partial class Unified {
  [DllImport("kernel32.dll")]static extern ulong GetTickCount64();
  internal static int Pipeline(){
@@ -84,6 +87,24 @@ partial class Unified {
   u.radar.Sample(Probe.Rows(Probe.Base+"|warden,0,20,10"));u.Tick();
   if(!u.warning.Text.StartsWith("WARDEN")||u.radar.View().Rows.Count!=1)throw new Exception("warden priority");
   Console.WriteLine("PASS Y -19 to 119, one base, separate history, stop preserves base, accessible arrival, Warden");
+  var tmp=Path.GetFullPath("build/history-"+Guid.NewGuid().ToString("N"));
+  var lab=new Places(tmp,"Lab",0);var r=u.radar;r.BindTest(lab);
+  Action<int> death=x=>{for(int j=0;j<2;j++)r.Sample(Probe.Rows(Probe.Base+"|death,"+x+",20,0,0"));};
+  death(10);death(20);death(20);
+  var log=r.Journal(false);var old=log.Load();
+  if(old.Count!=2||old.Last().At[0]!=10)throw new Exception("history count "+old.Count);
+  int token=r.Generation;r.ChooseDeath(old.Last(),token,false);death(30);
+  if(!r.NewDeath||r.View().Aim.X!=10.5||log.Load().Count!=3)throw new Exception("selection changed");
+  RenderTest(r.View(),"death24");
+  r.BindTest(lab);death(30);
+  if(r.Journal(false).Load().Count!=3)throw new Exception("reopen");
+  log.Add(new[]{-2,-8,10},1700000000000L,"recovered");
+  r.ChooseDeath(log.Load().Last(),r.Generation,false);
+  if(r.View().Aim.Y!=-8)throw new Exception("recovered");
+  r.BindTest(new Places(tmp,"Other",0));
+  if(r.selectedDeath!=null||r.Journal(false).Load().Count!=0)throw new Exception("profile");
+  try{r.ChooseDeath(old.Last(),token,false);throw new Exception("stale");}catch(InvalidOperationException){}
+  Console.WriteLine("PASS deaths, stable selection, reopen, recovered point, profile isolation");
   return 0;
  }
  static void TestFocus(Unified u){

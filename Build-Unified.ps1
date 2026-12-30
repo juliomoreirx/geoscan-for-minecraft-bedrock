@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try{
  $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
- $out=if($TestPanel){'build/preview'}else{'dist/GeoScan231'}
+ $out=if($TestPanel){'build/preview'}else{'dist/GeoScan24'}
  $name=if($TestPanel){'GeoScanPreview'}else{'GeoScan'}
  New-Item -ItemType Directory -Force $out|Out-Null
  $app="$out/$name.exe"
@@ -15,7 +15,7 @@ try{
   clang++ "-DGEOSCAN_PACKAGE=$profile" -DGEOSCAN_PREVIEW -O3 -std=c++20 -static Engine.cpp -o "$out/PreviewEngine.exe"
   if($LASTEXITCODE){throw 'Preview engine'}
  }
- & "$framework/csc.exe" /nologo /target:winexe /main:Unified /win32manifest:GeoScan.manifest "/out:$app" /win32icon:src\GeoScan.ico "/lib:$framework\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico @flags Unified.cs DeckView.cs DeckData.cs Expedition.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs Controls.cs MicroHud.cs WorldMenu.cs ShortcutMap.cs Session.cs EngineClient.cs Core\Navigation.cs Places.cs Health.cs src\Radar.cs fauna\Fauna.cs
+ & "$framework/csc.exe" /nologo /target:winexe /main:Unified /win32manifest:GeoScan.manifest "/out:$app" /win32icon:src\GeoScan.ico "/lib:$framework\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico @flags Unified.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs Controls.cs MicroHud.cs WorldMenu.cs ShortcutMap.cs Session.cs EngineClient.cs Core\Navigation.cs Places.cs Health.cs src\Radar.cs fauna\Fauna.cs
  if($LASTEXITCODE){throw 'Unified'}
  Copy-Item build/GeoScanEngine.exe $engine -Force
  if(!$TestPanel){
@@ -25,6 +25,6 @@ try{
   New-Item -ItemType Directory $portable | Out-Null
   Copy-Item -LiteralPath $app,$engine,"$out/LEIA-ME.md" -Destination $portable
   Set-Content "$portable/GeoScan.portable" "Dados locais ao lado do aplicativo" -Encoding utf8
-  Compress-Archive -Path "$portable/*" -DestinationPath "dist/GeoScan-2.3.1-Portatil.zip" -Force
+  Compress-Archive -Path "$portable/*" -DestinationPath "dist/GeoScan-2.4-Portatil.zip" -Force
  }
 }finally{Pop-Location}

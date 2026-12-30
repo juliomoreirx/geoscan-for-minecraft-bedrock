@@ -4,6 +4,8 @@ using System.Windows.Forms;
 
 partial class Radar {
  partial void ChangeRoute();
+ partial void StartHistory();
+ partial void ClearDestination();
  partial void MoveRoute(int[] pos,bool death);
  Places places;
  CompassPoint[] deaths;
@@ -14,7 +16,7 @@ partial class Radar {
   for(int i=0;i<3;i++)points[i]=new CompassPoint(world==null?null:world.InDimension(i).Death);
   var next=new Recovery(world==null?null:world.Manual);
   ChangeRoute();
-  places=world;deaths=points;compass=points[0];recovery=next;
+  places=world;deaths=points;compass=points[0];recovery=next;StartHistory();
   trail.home=home;trail.points.Clear();away=manualView=returnHome=showTrail=showDrops=showSites=false;
   drops=new Drops();arrival.Reset();chosen=null;generation++;Invalidate();
  }

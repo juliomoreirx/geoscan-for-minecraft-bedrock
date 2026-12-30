@@ -39,8 +39,9 @@ partial class Radar {
  FlightLog flight=new FlightLog();
  long lastReading;
  internal string FlightStatus="";
- partial void ChangeRoute(){ResetVeins();rescuePath=null;flight=new FlightLog();lastReading=0;FlightStatus="";route.Stop();if(store!=null){store.Dispose();store=null;}}
+ partial void ChangeRoute(){ResetHistory();ResetVeins();rescuePath=null;flight=new FlightLog();lastReading=0;FlightStatus="";route.Stop();if(store!=null){store.Dispose();store=null;}}
  partial void MoveRoute(int[] pos,bool death){
+  RecordDeath(death);
   if(death)rescuePath=null;
   if(places!=null&&health.Fresh&&!Session.Replay){
    long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -62,16 +63,16 @@ partial class Radar {
  internal bool DrawRoute(MicroHud hud){
   if(showSites||showDrops)return false;
   if(recovery.active){
-   var dest=UsingCompass?compass.point:manualView?recovery.target:null;
-   if(dest==null||UsingCompass&&(!compass.fresh||compass.dimension!=0)){
+   var dest=selectedDeath!=null?selectedDeath.At:UsingCompass?compass.point:manualView?recovery.target:null;
+   if(dest==null||selectedDeath==null&&UsingCompass&&(!compass.fresh||compass.dimension!=0)){
     hud.Display("Resgate","Sem destino confirmado",2);return true;
    }
-   var pos=Here();var step=RescueStep(pos);
+   var pos=Here();var step=selectedDeath==null?RescueStep(pos):null;
    var goal=step??dest;
    var player=data.Find(r=>r[0]=="player");var angle=data.Find(r=>r[0]=="angles");
    double x=goal[0]+.5-N(player[1]),z=goal[2]+.5-N(player[3]),y=goal[1]-N(player[2]);
    if(pos.SequenceEqual(dest))hud.Display("Resgate","Chegou ao ponto · confira os itens",0);
-   else ShowDirection(hud,step!=null?"Via trilha":UsingCompass?"Morte":"Manual",Math.Sqrt(x*x+y*y+z*z),x,z,goal[1],N(player[2]),N(angle[1]));
+   else ShowDirection(hud,selectedDeath!=null?(selectedDeath.Kind=="recovered"?"Recuperado":"Histórico"):step!=null?"Via trilha":UsingCompass?"Morte":"Manual",Math.Sqrt(x*x+y*y+z*z),x,z,goal[1],N(player[2]),N(angle[1]));
    return true;
   }
   if(showTrail){hud.Display("Histórico",trail.points.Count+" posições recentes",0);return true;}
@@ -106,7 +107,7 @@ partial class Radar {
    case "back":route.Back(db,Here());break;
    case "pin":route.Navigate(pin);break;
   }
-  returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;
+  selectedDeath=null;returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;
  }
 }
 partial class Unified {

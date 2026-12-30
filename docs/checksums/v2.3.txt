@@ -1,0 +1,2 @@
+eea82441cba7a3b181702501399b8014945b3f9852a97cfdea632df02c8a6ecb  GeoScan-2.3-Portatil.zip
+1c838eafe540baf7ef812ac71fddd93ffb2d6fbfc86dea8b829f7a1794bd81f0  GeoScan-2.3.msi

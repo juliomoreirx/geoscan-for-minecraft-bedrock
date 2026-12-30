@@ -42,13 +42,24 @@ partial class Unified {
   if(!Match("Voltar à base e ver histórico","base voltar")||!Match("Caixa-preta · mortes e ameaças","ameacas"))return 11;
   u.radar.Sample(Probe.Rows(Probe.Base+"|minecraft:diamond_ore,2,20,0,2,dy,0|warden,0,20,10"));
   u.Tick();
+  if(!u.mines.Description.Contains("Diamante")||!u.mines.Description.Contains("Y 20")||!u.mines.Description.Contains("esquerda"))throw new Exception("incomplete accessible name");
+  if(EffectiveScale(150,640)*530>640.01)throw new Exception("small monitor");
+  Console.WriteLine("PASS accessible name includes target, height, direction and coordinates");
   foreach(int dpi in new[]{96,144}){
-   foreach(int panel in new[]{0,1}){
-    u.Select(panel);
+   foreach(int panel in new[]{0,1,2,3,4,5}){
+    u.zoom=panel==3?125:panel==4?150:100;
+    if(panel==5){
+     u.ArrangeMode(0,760);
+     if(u.panels.Orientation!=System.Windows.Controls.Orientation.Vertical||u.tools.Rows!=2||u.Width!=530||!u.left.IsEnabled||u.right.Visibility!=System.Windows.Visibility.Visible)return 16;
+    }else u.ArrangeMode(panel>2?1:panel,1600);
+    if((u.privacyFilter.Visibility==System.Windows.Visibility.Visible)!=(panel!=2))return 13;
+    if((u.speciesButton.Visibility==System.Windows.Visibility.Visible)!=(panel<1||panel==2||panel==5))return 14;
+    if(u.source.Visibility==System.Windows.Visibility.Visible&&panel!=0&&panel!=5)return 15;
     var root=(System.Windows.FrameworkElement)u.Content;
     root.Measure(new System.Windows.Size(u.Width-16,1000));
     var size=new System.Windows.Size(u.Width-16,Math.Ceiling(root.DesiredSize.Height));
     root.Arrange(new System.Windows.Rect(size));root.UpdateLayout();
+    if(root.DesiredSize.Width>u.Width-15||root.ActualHeight<500)throw new Exception("layout");
     var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)(size.Width*dpi/96),(int)(size.Height*dpi/96),dpi,dpi,System.Windows.Media.PixelFormats.Pbgra32);
     bmp.Render(root);
     var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();
@@ -87,6 +98,19 @@ partial class Unified {
    receive.Invoke(animal,new object[]{"1,20,0,170|cow,2,20,0,7"});
    if(animal.View().Aim!=null)throw new Exception("ghost");
   }
+  receive.Invoke(animal,new object[]{"1,20,0,170|cow,1,20,0,7|cow,3,20,0,5"});
+  if(animal.View().Aim.Key!="cow/5")throw new Exception("temporary loss switched cow");
+  receive.Invoke(animal,new object[]{"1,20,0,170|cow,1,20,0,7"});
+  if(animal.View().Aim!=null)throw new Exception("stale cow guidance");
+  Thread.Sleep(1850);
+  receive.Invoke(animal,new object[]{"1,20,0,170|cow,2,20,0,7"});
+  if(animal.View().Aim.Key!="cow/7")throw new Exception("did not acquire remaining cow");
+  receive.Invoke(animal,new object[]{"1,20,0,170"});
+  if(animal.View().Aim!=null)throw new Exception("last cow loss");
+  Thread.Sleep(2100);
+  receive.Invoke(animal,new object[]{"1,20,0,170"});
+  if(animal.View().Aim!=null)throw new Exception("ghost after close loss");
+  Console.WriteLine("PASS two cows, transient disappearance, confirmed absence, remaining cow and no ghost");
   var focus=new FocusLock();var options=new List<Signal>{new Signal("A",0,0,0,""){Key="a"}};
   focus.Pick("a",options,0);options[0].Key="b";
   if(focus.Pick("a",options,100)!=null||focus.Pick("a",options,1899)!=null||focus.Pick("a",options,1900).Key!="b")throw new Exception("reacquire");

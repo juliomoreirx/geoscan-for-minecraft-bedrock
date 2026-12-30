@@ -14,8 +14,8 @@ using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("GeoScan")]
 [assembly:System.Reflection.AssemblyProduct("GeoScan")]
 [assembly:System.Reflection.AssemblyDescription("Radar e navegação de expedições")]
-[assembly:System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.3.0.0")]
 
 partial class Radar {
  internal static Radar Embed(Process game){
@@ -84,7 +84,7 @@ partial class Unified : Window {
   wrap.SetValue(Border.PaddingProperty,new TemplateBindingExtension(Control.PaddingProperty));
   var content=new FrameworkElementFactory(typeof(ContentPresenter));
   content.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
-  wrap.AppendChild(content);b.Template=new ControlTemplate(typeof(Button)){VisualTree=wrap};
+  var fit=new FrameworkElementFactory(typeof(Viewbox));fit.SetValue(Viewbox.StretchDirectionProperty,StretchDirection.DownOnly);fit.AppendChild(content);wrap.AppendChild(fit);b.Template=new ControlTemplate(typeof(Button)){VisualTree=wrap};
   Action style=()=>b.BorderBrush=b.IsKeyboardFocused?(SystemParameters.HighContrast?SystemColors.HighlightBrush:warn):b.IsMouseOver?mint:SystemParameters.HighContrast?white:Brushes.Transparent;
   b.IsKeyboardFocusedChanged+=delegate{style();};
   b.MouseEnter+=delegate{style();};b.MouseLeave+=delegate{style();};
@@ -92,28 +92,67 @@ partial class Unified : Window {
   return b;
  }
  readonly DeckView mines=new DeckView(), wildlife=new DeckView();
- void Select(int index){
+ readonly StackPanel panels;
+ readonly System.Windows.Controls.Primitives.UniformGrid tools;
+ void Select(int index){ArrangeMode(index,WorkWidth());}
+ void ArrangeMode(int index,double available){
+  panelMode=index;SyncActions();
   left.Visibility=index==2?Visibility.Collapsed:Visibility.Visible;
   right.Visibility=index==1?Visibility.Collapsed:Visibility.Visible;
   for(int i=0;i<3;i++){
+   AutomationProperties.SetItemStatus(tabs[i],i==index?"Selecionado":"");
+   AutomationProperties.SetAcceleratorKey(tabs[i],"Ctrl+"+(i+1));
    tabs[i].Background=i==index?mint:surface;tabs[i].Foreground=i==index?bg:white;
   }
   if(index!=0)UseAnimals(index==2);
-  if(index==0&&IsLoaded){
-   var current=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-   var scale=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
-   if(current.WorkingArea.Width<982*scale){
-    Select(animals?2:1);return;
-   }
-  }
-  Width=index==0?982:530;
+  double factor=EffectiveScale(zoom,available);
+  bool stacked=index==0&&available<982*factor;
+  panels.Orientation=stacked?Orientation.Vertical:Orientation.Horizontal;
+  tools.Rows=stacked?2:1;
+  Width=(index==0&&!stacked?982:530)*factor;
+  var root=Content as FrameworkElement;
+  if(root!=null)root.LayoutTransform=factor==1?Transform.Identity:new ScaleTransform(factor,factor);
   if(IsLoaded){
    var screen=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
    double dpi=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
    Left=Math.Max(screen.WorkingArea.Left/dpi,Math.Min(Left,screen.WorkingArea.Right/dpi-Width));
   }
  }
- readonly Button privacyFilter,homeAction;
+ readonly Button privacyFilter,homeAction,speciesButton,searchButton,resetButton;
+ int panelMode,zoom=100;
+ bool focusFauna;
+ static int ReadZoom(){
+  try{int n;return int.TryParse(File.ReadAllText(Preference("zoom")),out n)&&(n==125||n==150)?n:100;}
+  catch(IOException){return 100;}catch(UnauthorizedAccessException){return 100;}
+ }
+ double WorkWidth(){
+  if(!IsLoaded)return SystemParameters.WorkArea.Width;
+  var area=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea;
+  return area.Width/PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
+ }
+ internal static double EffectiveScale(int requested,double available){return Math.Min(requested/100.0,Math.Max(.5,available/530));}
+ void SetZoom(int percent){
+  zoom=percent;Select(panelMode);
+  try{Places.Write(Preference("zoom"),zoom.ToString());}
+  catch(IOException){status.ToolTip="Zoom aplicado apenas nesta sessão.";}
+  catch(UnauthorizedAccessException){status.ToolTip="Zoom aplicado apenas nesta sessão.";}
+ }
+ void JumpTarget(){
+  Tick();
+  if(panelMode==2||panelMode==0&&focusFauna){wildlife.FocusTarget();focusFauna=false;}
+  else{mines.FocusTarget();focusFauna=true;}
+ }
+ void SyncActions(){
+  privacyFilter.Visibility=panelMode==2||radar.Discreet?Visibility.Collapsed:Visibility.Visible;
+  speciesButton.Visibility=searchButton.Visibility=panelMode==1?Visibility.Collapsed:Visibility.Visible;
+  resetButton.Visibility=panelMode==1&&radar.Discreet?Visibility.Collapsed:Visibility.Visible;
+  source.Visibility=panelMode==0?Visibility.Visible:Visibility.Collapsed;
+ }
+ void Recalculate(){
+  if(panelMode!=2)radar.oreLock.Reset();
+  if(panelMode!=1)fauna.animalLock.Reset();
+  Tick();
+ }
  void HomeAction(){
   if(!radar.HasBase){
    if(radar.StatusText!=Health.Live){MessageBox.Show(this,"Aguarde a leitura ao vivo para marcar a base.","GeoScan");return;}
@@ -128,8 +167,8 @@ partial class Unified : Window {
   catch(IOException){return true;}catch(UnauthorizedAccessException){return true;}
  }
  void SetPrivacy(bool on){
-  radar.Privacy(on);privacyFilter.Visibility=on?Visibility.Collapsed:Visibility.Visible;
-  if(source!=null){UseAnimals(animals);Tick();}
+  radar.Privacy(on);
+  if(source!=null){SyncActions();UseAnimals(animals);Tick();}
  }
  void TogglePrivacy(){
   bool next=!radar.Discreet;
@@ -153,7 +192,7 @@ partial class Unified : Window {
   if((string)profileButton.ToolTip!=radar.Profile){
    profileButton.ToolTip=radar.Profile;
    var label=radar.Profile;
-   profileButton.Content=label=="Temporário"?"Escolher mundo":label.Length>15?label.Substring(0,14)+"…":label;
+   profileButton.Content=label=="Temporário"?"Escolher mundo":label.Length>12?label.Substring(0,11)+"…":label;
    AutomationProperties.SetName(profileButton,"Escolher mundo. Perfil atual "+label);
   }
   RefreshAlert();
@@ -207,7 +246,7 @@ partial class Unified : Window {
    Dispatcher.BeginInvoke(new Action(()=>{
     if(!IsLoaded)return;
     double scale=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
-    if(Width*scale>area.Width)Select(1);
+    Select(panelMode);
     MaxHeight=area.Height/scale;
     SetWindowPos(hwnd,IntPtr.Zero,area.Left+Fit(x,area.Width,Width,scale),area.Top+Fit(y,area.Height,ActualHeight,scale),0,0,0x15);
    }),DispatcherPriority.Loaded);
@@ -217,7 +256,7 @@ partial class Unified : Window {
   ShowActivated=false;
   radar=Radar.Embed(game);
   fauna=new Fauna{embedded=true,TopLevel=false,ShowInTaskbar=false};
-  Title=Session.Portable?"GeoScan 2.2 · Portátil":"GeoScan 2.2";WindowStartupLocation=WindowStartupLocation.CenterScreen;
+  Title=Session.Portable?"GeoScan 2.3 · Portátil":"GeoScan 2.3";WindowStartupLocation=WindowStartupLocation.CenterScreen;
   ResizeMode=ResizeMode.CanMinimize;SizeToContent=SizeToContent.Height;
   Background=Ink("061216");FontFamily=new FontFamily("Segoe UI");
   var root=new StackPanel{Margin=new Thickness(10)};
@@ -225,6 +264,9 @@ partial class Unified : Window {
   var nav=new StackPanel{Orientation=Orientation.Horizontal};
   string[] names={"Ambos","Radar","Fauna"};
   for(int i=0;i<3;i++){int id=i;tabs[i]=ActionButton(names[i],()=>Select(id));nav.Children.Add(tabs[i]);}
+  var menu=ActionButton("Menu  Ctrl+K",()=>Commands());
+  menu.Margin=new Thickness(10,2,2,2);
+  AutomationProperties.SetAcceleratorKey(menu,"Ctrl+K");nav.Children.Add(menu);
   DockPanel.SetDock(nav,Dock.Right);header.Children.Add(nav);
   var brand=new StackPanel{Orientation=Orientation.Horizontal};
   using(var stream=typeof(Unified).Assembly.GetManifestResourceStream("GeoScan.ico")){
@@ -234,37 +276,53 @@ partial class Unified : Window {
     brand.Children.Add(new Image{Source=Icon,Width=27,Height=27,Margin=new Thickness(0,0,9,0)});
    }
   }
-  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.2",mint,12));
+  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.3",mint,12));
   header.Children.Add(brand);
-  var panels=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
+  panels=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
   left=mines.Card;right=wildlife.Card;
   panels.Children.Add(left);panels.Children.Add(right);root.Children.Add(panels);
-  var bottom=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,4)};
-  var tools=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center};
+  var bottom=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new Thickness(5,3,5,0)};
+  tools=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new Thickness(5,3,5,0)};
   privacyFilter=ActionButton("Minérios",()=>Filters(false));tools.Children.Add(privacyFilter);
   SetPrivacy(ReadPrivacy());
-  tools.Children.Add(ActionButton("Espécies",()=>Filters(true)));
-  tools.Children.Add(ActionButton("Buscar",SearchAnimal));
+  speciesButton=ActionButton("Espécies",()=>Filters(true));tools.Children.Add(speciesButton);
+  searchButton=ActionButton("Buscar",SearchAnimal);tools.Children.Add(searchButton);
+  resetButton=ActionButton("Recalcular",Recalculate);tools.Children.Add(resetButton);
+  resetButton.ToolTip="Escolher novamente o alvo mais próximo";
+  AutomationProperties.SetName(resetButton,"Recalcular alvo mais próximo");
   homeAction=ActionButton("",HomeAction);tools.Children.Add(homeAction);
   tools.Children.Add(ActionButton("Lugares",()=>Commands("Lugares")));
-  tools.Children.Add(ActionButton("Menu  Ctrl+K",()=>Commands()));
-  var help=ActionButton("?",Guide);System.Windows.Automation.AutomationProperties.SetName(help,"Guia rápido");tools.Children.Add(help);
+
+  var links=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new Thickness(5,4,5,0)};
+  foreach(var link in new[]{ActionButton("Guia rápido",Guide),ActionButton("Diagnóstico",Diagnostics),ActionButton("Acessibilidade",Accessibility)}){
+   link.Background=bg;link.Foreground=muted;links.Children.Add(link);
+  }
   root.Children.Add(tools);
   var utility=bottom;
   profileButton=ActionButton("",()=>ProfileDialog(false));utility.Children.Add(profileButton);
-  utility.Children.Add(ActionButton("Diagnóstico",Diagnostics));
-  utility.Children.Add(ActionButton("Acessibilidade",Accessibility));
+
 
   radar.RouteHud=radar.DrawRoute;
   radar.UiFilters=()=>Filters(false);
   radar.UiCommands=()=>Commands();
   try{radar.HudBottom=File.Exists(Preference("hud-pos"))&&File.ReadAllText(Preference("hud-pos")).Trim()=="bottom";}catch(IOException){}catch(UnauthorizedAccessException){}
-  PreviewKeyDown+=(o,e)=>{if(e.Key==Key.J&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Diagnostics();}else if(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Commands();}};
+  PreviewKeyDown+=(o,e)=>{
+   if(e.Key==Key.F6&&Keyboard.Modifiers==ModifierKeys.None){JumpTarget();e.Handled=true;return;}
+   if(Keyboard.Modifiers!=ModifierKeys.Control)return;
+   if(e.Key==Key.OemPlus||e.Key==Key.Add){SetZoom(Math.Min(150,zoom+25));e.Handled=true;return;}
+   if(e.Key==Key.OemMinus||e.Key==Key.Subtract){SetZoom(Math.Max(100,zoom-25));e.Handled=true;return;}
+   if(e.Key==Key.D0){SetZoom(100);e.Handled=true;return;}
+   if(e.Key==Key.J)Diagnostics();
+   else if(e.Key==Key.K)Commands();
+   else if(e.Key==Key.D1||e.Key==Key.D2||e.Key==Key.D3)Select((int)e.Key-(int)Key.D1);
+   else return;
+   e.Handled=true;
+  };
 
   source=ActionButton("",()=>UseAnimals(!animals));bottom.Children.Add(source);
   hud=ActionButton("",radar.SwitchHud);bottom.Children.Add(hud);
   Button pin=null;pin=ActionButton("Fixar",()=>{Topmost=!Topmost;pin.Content=Topmost?"Soltar":"Fixar";});bottom.Children.Add(pin);
-  root.Children.Add(bottom);
+  root.Children.Add(bottom);root.Children.Add(links);
   var info=new DockPanel{Margin=new Thickness(10,4,10,4)};
   warning=Text("",muted,13);AutomationProperties.SetLiveSetting(warning,AutomationLiveSetting.Assertive);DockPanel.SetDock(warning,Dock.Right);info.Children.Add(warning);
   status=Text("",muted,12);info.Children.Add(status);
@@ -279,11 +337,11 @@ partial class Unified : Window {
     if(!IsLoaded)return;
     var area=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea;
     var dpi=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
-    MaxHeight=area.Height/dpi;if(Width*dpi>area.Width)Select(animals?2:1);
+    MaxHeight=area.Height/dpi;Select(panelMode);
    }));
   };
-  Content=shell;UseAnimals(false);Select(SystemParameters.WorkArea.Width<982?1:0);Tick();
-  Loaded+=(o,e)=>{if(OptedIn("voz"))StartVoice();radar.StartPanel();fauna.StartPanel();RestoreLayout();timer.Start();
+  Content=shell;zoom=ReadZoom();UseAnimals(false);Select(WorkWidth()<982*zoom/100.0?1:0);Tick();
+  Loaded+=(o,e)=>{Select(panelMode);if(OptedIn("voz"))StartVoice();radar.StartPanel();fauna.StartPanel();RestoreLayout();timer.Start();
    if(!File.Exists(Preference("inicio-v1")))Dispatcher.BeginInvoke(new Action(Guide));
 #if PREVIEW
    radar.SwitchHud();
@@ -299,7 +357,7 @@ partial class Unified : Window {
  [STAThread]static void Main(){
   AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges",false);
   using(var mutex=new System.Threading.Mutex(false,"Local\\GeoScanUnified")){
-   try{if(!mutex.WaitOne(0))return;}catch(System.Threading.AbandonedMutexException){}
+   try{if(!mutex.WaitOne(0)){MessageBox.Show("O GeoScan já está aberto. Para trocar de versão, encerre apenas o painel anterior e abra esta versão novamente.","GeoScan 2.3");return;}}catch(System.Threading.AbandonedMutexException){}
    if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))){
     MessageBox.Show("Extraia o ZIP inteiro e mantenha GeoScanEngine.exe junto do GeoScan.");return;
    }

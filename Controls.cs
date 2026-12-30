@@ -18,7 +18,7 @@ partial class Radar {
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.2 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.3 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+
@@ -53,7 +53,12 @@ partial class Unified {
   w.ShowInTaskbar=true;w.Owner=null;w.WindowStartupLocation=WindowStartupLocation.CenterScreen;
 #endif
   content.Margin=new Thickness(20);
-  w.MaxHeight=SystemParameters.WorkArea.Height-10;
+  var monitor=System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+  var pixels=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
+  double factor=Math.Min(zoom/100.0,(monitor.WorkingArea.Width/pixels-20)/width);
+  w.Width=width*factor;
+  content.LayoutTransform=new System.Windows.Media.ScaleTransform(factor,factor);
+  w.MaxHeight=monitor.WorkingArea.Height/pixels-10;
   var h=Text(name,mint,19);h.Margin=new Thickness(0,0,0,14);content.Children.Add(h);w.Content=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
   w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)w.Close();};
   return w;
@@ -160,7 +165,7 @@ partial class Unified {
   add("Lugares","Iniciar trilha na entrada",()=>JourneyAction("start"));
   add("Lugares","Refazer trilha de volta",()=>JourneyAction("back"));
   add("Lugares","Parar trilha e navegação",()=>JourneyAction("stop"));
-  add("Agora","Recalcular alvo mais próximo",()=>{radar.oreLock.Reset();fauna.animalLock.Reset();Tick();});
+  add("Agora","Recalcular alvo mais próximo",Recalculate);
   add("Agora","Alternar alvo do HUD",()=>UseAnimals(!animals));
   add("Agora","Mostrar os dois painéis",()=>Select(0));
   add("Agora","Mostrar só Radar",()=>Select(1));
@@ -241,7 +246,14 @@ partial class Unified {
  }
  void Accessibility(){
   var panel=new StackPanel();var w=Dialog("Teclado e acessibilidade",panel);
-  var t=Text("Na busca, a seta para baixo seleciona o primeiro resultado. Tab e Shift + Tab percorrem os controles. Enter abre a opção em foco. Esc fecha a caixa. Ctrl + K busca em todas as áreas. As direções e alturas são indicadas também em texto.",white,14);
+  panel.Children.Add(Text("Tamanho da interface",white,14));
+  var options=new WrapPanel{Margin=new Thickness(0,6,0,12)};panel.Children.Add(options);
+  foreach(int n in new[]{100,125,150}){
+   var b=ActionButton(n+"%",()=>{w.Close();SetZoom(n);});
+   if(n==zoom){b.Background=mint;b.Foreground=bg;AutomationProperties.SetItemStatus(b,"Selecionado");}
+   options.Children.Add(b);
+  }
+  var t=Text("F6 leva o foco ao alvo e alterna entre os painéis visíveis. Ctrl + mais ou menos ajusta a ampliação. Ctrl + 0 restaura 100%. Ctrl + 1 abre ambos os painéis. Ctrl + 2 mostra o Radar. Ctrl + 3 mostra a Fauna. Ctrl + J abre o diagnóstico. Na busca, a seta para baixo seleciona o primeiro resultado. Tab e Shift + Tab percorrem os controles. Enter abre a opção em foco. Esc fecha a caixa. Ctrl + K busca em todas as áreas. As direções e alturas são indicadas também em texto.",white,14);
   t.TextWrapping=TextWrapping.Wrap;panel.Children.Add(t);
   panel.Children.Add(ActionButton("Editar atalhos",()=>{w.Close();KeysDialog();}));
   panel.Children.Add(ActionButton("Voltar",w.Close));w.ShowDialog();

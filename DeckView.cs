@@ -58,15 +58,21 @@ partial class Unified {
   internal readonly Border Card;
   readonly TextBlock title=Text("",white,19),layer=Text("",mint,13),details=Text("",muted,12),target=Text("",mint,16),direction=Text("",white,14),extra=Text("",muted,12),coords=Text("",muted,12),scale=Text("",muted,11);
   readonly ScopeView scope=new ScopeView{Width=188,Height=188};
+  readonly Grid columns;
   readonly StackPanel rows=new StackPanel();
   string previous="";
+  internal void FocusTarget(){target.Focus();target.BringIntoView();}
+  internal string Description {get{return AutomationProperties.GetName(target);}}
   internal DeckView(){
+   target.Focusable=true;System.Windows.Input.KeyboardNavigation.SetIsTabStop(target,true);
+   target.GotKeyboardFocus+=delegate{target.Background=mint;target.Foreground=bg;};
+   target.LostKeyboardFocus+=delegate{target.Background=null;target.Foreground=mint;};
    var panel=new StackPanel();Card=Box(panel,bg,15);Card.Width=459;Card.Margin=new Thickness(4);
    var header=new DockPanel();DockPanel.SetDock(layer,Dock.Right);header.Children.Add(layer);header.Children.Add(title);panel.Children.Add(header);
    var body=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,12,0,10)};
    var plot=new StackPanel();plot.Children.Add(scope);scale.HorizontalAlignment=HorizontalAlignment.Center;plot.Children.Add(scale);body.Children.Add(plot);
    var list=new StackPanel{Width=232,Margin=new Thickness(9,0,0,0)};
-   list.Children.Add(Row("Alvo","Dist.","Camada",muted,11));
+   columns=Row("Alvo","Dist.","Camada",muted,11);list.Children.Add(columns);
    list.Children.Add(new ScrollViewer{Content=rows,Height=185,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
    body.Children.Add(list);panel.Children.Add(body);
    var info=new StackPanel();
@@ -89,17 +95,25 @@ partial class Unified {
   internal void Show(Deck v){
    string key=(v.Aim==null?"":v.Aim.Name+v.Aim.Note)+v.Title+v.State+v.Empty+v.Extra+v.Reason+"|"+v.X+"|"+v.Y+"|"+v.Z+"|"+v.Yaw+"|"+v.North+"|"+String.Join(";",v.Dots.Select(s=>s.Name+" "+s.X+" "+s.Y+" "+s.Z));
    if(key==previous)return;previous=key;
+   columns.Visibility=v.HasPlayer?Visibility.Visible:Visibility.Collapsed;layer.Foreground=mint;
    title.Text=v.Title;layer.Text=v.HasPlayer?"Sua camada   Y "+Math.Floor(v.Y):v.State;
    scope.Data=v;scope.InvalidateVisual();rows.Children.Clear();
    scale.Text=(v.North?"NORTE ↑":"FRENTE ↑")+"    /    "+v.Radius+" m";
    foreach(var s in v.Rows)rows.Children.Add(Row(s.Shape+"  "+s.Name,s.Distance.ToString("0.0")+" m","Y "+Math.Floor(s.Y),Ink(s.Color),12));
-   if(v.Rows.Count==0){
+   if(!v.HasPlayer){
+    rows.Children.Clear();
+    var help=Text(v.State==Health.Blocked?"Verifique a versão do jogo":v.State==Health.Waiting?"Carregue o mundo":"Reconectando ao jogo",white,15);
+    help.TextWrapping=TextWrapping.Wrap;help.Margin=new Thickness(0,24,5,8);rows.Children.Add(help);
+    var body=Text(v.State==Health.Blocked?"A leitura foi suspensa por segurança.":"O painel será atualizado assim que a leitura da Superfície estiver disponível.",muted,13);
+    body.TextWrapping=TextWrapping.Wrap;body.Margin=new Thickness(0,0,6,0);rows.Children.Add(body);
+    scale.Text="SEM SINAL";layer.Foreground=warn;
+   }else if(v.Rows.Count==0){
     var empty=Text(v.HasPlayer?v.Empty:v.State==Health.Blocked?"Versão não validada":v.State==Health.Waiting?"Aguardando o mundo":"Sem leitura recente",v.State==Health.Blocked?warn:muted,14);
     empty.TextWrapping=TextWrapping.Wrap;empty.Margin=new Thickness(0,25,4,6);rows.Children.Add(empty);
    }
    var aim=v.Aim;
-   target.Text=aim==null?v.HasPlayer?v.Empty:v.State:aim.Name+"  ·  "+aim.Distance.ToString("0.0")+" m";
-   target.Foreground=aim==null?muted:Ink(aim.Color);
+   target.Text=aim==null?v.HasPlayer?v.Empty:"Estado da leitura":aim.Name+"  ·  "+aim.Distance.ToString("0.0")+" m";
+   if(!target.IsKeyboardFocused)target.Foreground=aim==null?muted:Ink(aim.Color);
    target.ToolTip=target.Text;
    direction.Text=aim==null?"":v.Turn(aim);
    if(aim!=null){
@@ -107,9 +121,11 @@ partial class Unified {
     coords.Text=aim.XYZ+"      "+(dy==0?"Mesma camada":dy>0?"↑ Suba "+dy:"↓ Desça "+(-dy));
    }else coords.Text=v.HasPlayer?"Aguardando um alvo":v.Reason;
    extra.Text=v.Extra!=""?v.Extra:aim!=null&&!String.IsNullOrEmpty(aim.Note)?aim.Note:v.State==Health.Partial?v.Reason:v.HasPlayer?v.Dots.Count+(v.Dots.Count==1?" sinal no radar":" sinais no radar"):"Aguardando o jogo";
-   if(!v.HasPlayer)extra.Text=v.State==Health.Blocked?"Confira a versão no Diagnóstico.":"Entre na Superfície. Se o sinal não voltar, abra Diagnóstico.";
+   if(!v.HasPlayer)extra.Text="Ctrl + J   ·   Ver diagnóstico local";
    extra.ToolTip=extra.Text;
    details.Text=v.HasPlayer?"XYZ   "+Math.Floor(v.X)+"    "+Math.Floor(v.Y)+"    "+Math.Floor(v.Z)+"      ·      "+(v.North?"Norte no topo":"Azimute "+(v.Yaw*180/Math.PI).ToString("0.0")+"°"):"";
+   coords.ToolTip=coords.Text;
+   AutomationProperties.SetName(target,v.Title+" · "+layer.Text+" · "+target.Text+" · "+direction.Text+" · "+coords.Text+(aim!=null&&aim.Historic?" · posição antiga":""));
    AutomationProperties.SetName(Card,v.Title+" · "+layer.Text+" · "+target.Text+" · "+direction.Text+" · "+coords.Text);
    AutomationProperties.SetName(scope,v.Title+" "+target.Text+" "+direction.Text+" "+coords.Text);
   }

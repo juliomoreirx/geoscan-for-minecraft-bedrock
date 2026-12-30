@@ -1,4 +1,4 @@
-﻿# GeoScan 2.2 · Janela unificada
+﻿# GeoScan 2.3 · Janela unificada
 
 O instalador MSI adiciona o GeoScan ao menu Iniciar do usuário atual. Para remover o aplicativo, use Aplicativos instalados no Windows. Os perfis ficam em %LOCALAPPDATA% e são preservados.
 
@@ -34,6 +34,14 @@ O guia verifica o sinal dos dois painéis. Escolha o perfil certo e a posição 
 - Para usar a faixa sobre o jogo, ligue o HUD. O retorno usa o modo de minérios. O alerta de Warden continua prioritário. **Parar trilha e navegação** mantém os pontos gravados.
 - A gravação para em caso de perda de sinal, mudança de perfil, morte confirmada ou salto maior que oito blocos em um eixo entre amostras. Saltos menores podem passar despercebidos. Para começar a volta, esteja a no máximo quatro blocos por eixo do último ponto.
 - Os dados ficam em SQLite na pasta local de cada perfil e dimensão. Limites de 128 lugares e uma trilha de até 2.048 pontos por perfil e dimensão. A trilha anterior só é substituída após confirmação. A base continua no arquivo local compatível com a versão anterior.
+
+## Atalhos do painel
+
+Com o GeoScan em foco, Ctrl + 1 mostra ambos os painéis, Ctrl + 2 mostra o Radar e Ctrl + 3 mostra a Fauna. Em telas estreitas, o modo Ambos coloca um painel abaixo do outro, com rolagem. F6 leva o foco ao alvo para leitura com o Narrador e alterna entre os painéis visíveis. Tab e Shift + Tab percorrem os botões. Ctrl + K abre os comandos.
+
+Em Acessibilidade, escolha 100%, 125% ou 150%. Ctrl + mais e Ctrl + menos também ajustam a interface, e Ctrl + 0 restaura 100%. O limite se adapta à largura da tela. A alteração fica salva para a próxima abertura. A faixa sobre o jogo permanece no tamanho compacto.
+
+O botão Recalcular reinicia a escolha no painel visível. Quando ambos estão visíveis, recalcula os dois.
 
 ## Foco automático
 

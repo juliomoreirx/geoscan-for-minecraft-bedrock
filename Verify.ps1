@@ -1,0 +1,16 @@
+﻿$ErrorActionPreference='Stop'
+Push-Location $PSScriptRoot
+try {
+ New-Item -ItemType Directory -Force build|Out-Null
+ & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /main:Verify /out:build\Verify.exe MicroHud.cs Unified.cs Controls.cs DeckView.cs DeckData.cs Expedition.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico Places.cs WorldMenu.cs ShortcutMap.cs Health.cs HealthTests.cs InputTests.cs EngineClient.cs Core\Navigation.cs EngineTests.cs Session.cs Verify.cs src\Radar.cs fauna\Fauna.cs
+ if($LASTEXITCODE){throw "Verify"}
+ ./build/Verify.exe health
+ if($LASTEXITCODE){throw "Health"}
+ $run=[guid]::NewGuid()
+ foreach($module in 'radar','fauna'){
+  foreach($step in 'record','play'){
+   ./build/Verify.exe $module $step $run
+   if($LASTEXITCODE){throw "$module $step $LASTEXITCODE"}
+  }
+ }
+} finally {Pop-Location}

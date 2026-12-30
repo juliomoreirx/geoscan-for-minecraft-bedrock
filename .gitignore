@@ -1,0 +1,9 @@
+dist/
+build/
+*.log
+*.csv
+*.jsonl
+*.gsrec
+.vs/
+bin/
+obj/

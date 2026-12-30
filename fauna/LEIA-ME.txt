@@ -1,0 +1,8 @@
+﻿GeoScan Fauna • Busca
+Feche apenas o Fauna anterior quando quiser trocar de versão. Deixe o radar de minérios aberto. Inicie GeoScanFauna.exe com GeoScanEngine.exe e animals.exe na mesma pasta depois de entrar no mundo.
+Em Usar filtros escolha Buscar Vaca ou outra espécie. A busca prioriza o animal mais próximo que o jogo disponibiliza. A seta aponta para ele. O círculo representa 96 m e alvos mais distantes ficam na borda.
+Amarelo indica uma posição anterior da sessão. Se o animal sumir a até 8 m, o destino sai após 2 s sem leitura. Ao chegar a uma posição antiga sem reencontrar o animal, ela também é descartada. Outros registros expiram em 10 minutos. A ausência não confirma a morte. O radar não sabe onde estão animais que o jogo ainda não carregou.
+Para combinar espécies, use Espécies > Limpar > marque as desejadas > Aplicar. Os filtros ficam em %LOCALAPPDATA%\GeoScanFauna\animais.txt.v1. Reinicie o Fauna ao trocar de mundo.
+Arraste o painel pelo topo. Use − para minimizar e × para fechar. O menu inferior seleciona a busca e o botão Espécies abre os filtros.
+
+O motor de leitura inicia sozinho e é compartilhado com o Radar. O filtro antigo é importado até você salvar a seleção no novo formato. Não execute o motor manualmente.

@@ -1,0 +1,207 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using Forms=System.Windows.Forms;
+using System.Windows.Threading;
+
+partial class Unified {
+ [DllImport("kernel32.dll")]static extern ulong GetTickCount64();
+ internal static int Pipeline(){
+  var me=Process.GetCurrentProcess();var u=new Unified(me);
+  var watch=Stopwatch.StartNew();
+  var samples=new[]{new List<int>(),new List<int>()};
+  using(var source=Process.Start(new ProcessStartInfo("build/Urgent.exe",me.Id.ToString()){UseShellExecute=false,CreateNoWindow=true}))
+  using(var f=new Forms.Form()){
+   var handle=f.Handle;
+   using(var client=new EngineClient(me,f,"radar",payload=>{
+    if(payload.Length==0)return;
+    var rows=Probe.Rows(payload);u.radar.Sample(rows);
+    var stamp=rows.Find(r=>r[0]=="validation");
+    if(stamp!=null&&u.warning.Text.StartsWith("WARDEN"))
+     samples[int.Parse(stamp[3])].Add((int)(GetTickCount64()-ulong.Parse(stamp[1])));
+   })){
+    while(watch.Elapsed.TotalSeconds<25&&!source.HasExited){Forms.Application.DoEvents();Thread.Sleep(2);}
+   }
+  }
+  int rc=0;
+  for(int i=0;i<2;i++){
+   var v=samples[i];v.Sort();
+   if(v.Count!=32){Console.WriteLine("Missing samples {0}/32",v.Count);return 1;}
+   Console.WriteLine("Synthetic local actor -> GS2 -> WPF text {0} n=32 p50={1} p95={2} max={3} ms",i==0?"new on known page":"indexed",v[15],v[30],v[31]);
+   if(v[31]>=300)rc=2;
+  }
+  return rc;
+ }
+ internal static int Render(){
+  var u=new Unified(Process.GetCurrentProcess());u.SetPrivacy(false);
+  if(!Match("Voltar à base e ver histórico","base voltar")||!Match("Caixa-preta · mortes e ameaças","ameacas"))return 11;
+  u.radar.Sample(Probe.Rows(Probe.Base+"|minecraft:diamond_ore,2,20,0,2,dy,0|warden,0,20,10"));
+  u.Tick();
+  foreach(int dpi in new[]{96,144}){
+   foreach(int panel in new[]{0,1}){
+    u.Select(panel);
+    var root=(System.Windows.FrameworkElement)u.Content;
+    root.Measure(new System.Windows.Size(u.Width-16,1000));
+    var size=new System.Windows.Size(u.Width-16,Math.Ceiling(root.DesiredSize.Height));
+    root.Arrange(new System.Windows.Rect(size));root.UpdateLayout();
+    var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)(size.Width*dpi/96),(int)(size.Height*dpi/96),dpi,dpi,System.Windows.Media.PixelFormats.Pbgra32);
+    bmp.Render(root);
+    var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();
+    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+    using(var file=File.Create("build/ui-"+dpi+"-"+panel+".png"))enc.Save(file);
+    Console.WriteLine("Rendered panel {0}, {1} dpi, {2} x {3}",panel,dpi,bmp.PixelWidth,bmp.PixelHeight);
+   }
+  }
+  var h=new MicroHud();u.radar.ShowTarget(h);h.Snapshot("build/ui-hud.png");
+  return 0;
+ }
+ internal static int Benchmark(){
+  var u=new Unified(Process.GetCurrentProcess());
+  u.SetPrivacy(false);
+  u.radar.Sample(Probe.Rows(Probe.Base+"|minecraft:diamond_ore,2,20,0,2,dy,0|warden,0,20,10"));
+  u.Tick();
+  var report=u.DiagnosticReport();
+  if(report.Contains("Diamante")||report.Contains("XYZ")||report.Contains(u.radar.Profile)||!report.Contains("monitorado"))return 12;
+  Console.WriteLine("PASS diagnostic omits profile, targets and coordinates");
+  if((string)u.homeAction.Content!="Marcar base"||u.radar.View().Aim==null)return 3;
+  u.radar.Command("base");u.Tick();
+  if(System.Windows.Automation.AutomationProperties.GetName(u.homeAction)!="Voltar à base")return 4;
+  u.HomeAction();if(u.radar.View().Aim.Name!="Base")return 5;
+  u.radar.Command("base");u.radar.Command("normal");u.SetPrivacy(true);
+  if(u.radar.View().Aim!=null||!u.warning.Text.StartsWith("WARDEN")||u.privacyFilter.IsVisible)return 6;
+  Console.WriteLine("PASS base control, accessible name, return and discreet Warden");
+  u.SetPrivacy(false);u.radar.Sample(Probe.Rows(Probe.Base));u.Tick();
+  u.radar.VeinMode(true);
+  u.radar.Sample(Probe.Rows(Probe.Base+"|vein,0,15,20,0,15,20,0,2|vein,2,1,20,0,1,20,0,3"));
+  var best=u.radar.View().Aim;
+  if(best==null||best.Name!="Diamante ≥2")return 7;
+  u.radar.MarkVein(best.Key);if(u.radar.View().Aim.Name!="Ferro ≥3")return 8;
+  u.radar.ResetVeins();if(u.radar.View().Aim.Name!=best.Name)return 9;
+  u.radar.VeinMode(false);u.radar.Sample(Probe.Rows(Probe.Base));
+  Console.WriteLine("PASS priority, mined mark and undo");
+  var times=new List<double>();var stopwatch=new Stopwatch();
+  var loop=new DispatcherFrame();
+  int count=0;var proc=Process.GetCurrentProcess();var cpu=proc.TotalProcessorTime;long peak=0;long armed=-1;
+  var input=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(5)};
+  var deadline=Stopwatch.StartNew();
+  input.Tick+=(s,e)=>{
+   if(deadline.Elapsed.TotalSeconds>22){loop.Continue=false;return;}
+   if(stopwatch.IsRunning){
+    if(!u.warning.Text.StartsWith("WARDEN"))return;
+    times.Add(stopwatch.Elapsed.TotalMilliseconds);
+    proc.Refresh();peak=Math.Max(peak,proc.WorkingSet64);stopwatch.Reset();u.radar.Sample(Probe.Rows(Probe.Base));
+    if(times.Count==32)loop.Continue=false;
+    return;
+   }
+   if(u.warning.Text.StartsWith("WARDEN"))return;
+   if(armed<0)armed=deadline.ElapsedMilliseconds+(count*53)%141;
+   if(deadline.ElapsedMilliseconds<armed)return;
+   armed=-1;count++;
+   stopwatch.Start();
+   u.radar.Sample(Probe.Rows(Probe.Base+"|warden,0,20,10"));
+  };
+  input.Start();u.timer.Start();Dispatcher.PushFrame(loop);input.Stop();u.timer.Stop();
+  proc.Refresh();
+  Console.WriteLine("Synthetic WPF process CPU={0:F2}% peak samples={1:F1} MiB duration={2:F2}s logical processors={3}",100*(proc.TotalProcessorTime-cpu).TotalSeconds/deadline.Elapsed.TotalSeconds/Environment.ProcessorCount,peak/1048576.0,deadline.Elapsed.TotalSeconds,Environment.ProcessorCount);
+  times.Sort();
+  if(times.Count!=32)return 1;
+  Console.WriteLine("Synthetic WPF Sample -> warning.Text + polling (not display/audio) n=32 p50={0:F1} p95={1:F1} max={2:F1} ms",times[15],times[30],times[31]);
+  return 0;
+ }
+}
+class Probe {
+ internal const string Base="player,0,20,0|angles,0,0|sections,30,decoded,10,confirmed,5|loot_ready";
+ internal static List<string[]> Rows(string s){return s.Split('|').Select(r=>r.Split(',')).ToList();}
+ [DllImport("kernel32.dll")]static extern ulong GetTickCount64();
+ [DllImport("user32.dll")]static extern IntPtr SetThreadDpiAwarenessContext(IntPtr mode);
+ [DllImport("user32.dll")]static extern IntPtr MonitorFromPoint(System.Drawing.Point p,uint flags);
+ [DllImport("shcore.dll")]static extern int GetDpiForMonitor(IntPtr monitor,int type,out uint x,out uint y);
+ static int failures;
+ static void Test(bool pass,string label){Console.WriteLine((pass?"PASS ":"FAIL ")+label);if(!pass)failures++;}
+ static void Screens(){
+  var old=SetThreadDpiAwarenessContext(new IntPtr(-4));
+  try{foreach(var s in Forms.Screen.AllScreens){
+   uint x,y;var r=s.Bounds;
+   if(GetDpiForMonitor(MonitorFromPoint(new System.Drawing.Point(r.X+10,r.Y+10),2),0,out x,out y)==0)
+    Console.WriteLine("Display {0}x{1} {2}x{3} DPI",r.Width,r.Height,x,y);
+  }}finally{SetThreadDpiAwarenessContext(old);}
+ }
+ static void Adversarial(){
+  Screens();
+  var h=new Health();
+  Test(h.Accept(Base,true)&&h.Monitored,"valid control");
+  Test(!h.Compatible("INVALID")&&!h.Accept(Base,true)&&!h.Monitored&&h.State==Health.Blocked,"unknown version blocks");
+  foreach(var s in new[]{"|death,1,7777,2,0","|death,none|death,1,20,2,0","|sections,0,decoded,12,confirmed,0","|loot_ready","|minecraft:iron_ore,2,20,1,-3,dy,0","|site,chest,1,20,3,-2"}){
+   h=new Health();Test(!h.Accept(Base+s,true)&&!h.Monitored,"reject "+s);
+  }
+  var path=Path.GetFullPath("build/audit-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(path);
+  var audio=Path.Combine(path,"sound");File.WriteAllText(audio,"corrupt");
+  int alerts=0;using(var pulse=new WardenPulse(audio,()=>alerts++)){pulse.Tick(100,10,true);Test(alerts==0,"bad audio preference cannot enable sound");}
+  var manual=Path.Combine(path,"manual");File.WriteAllText(manual,"12|34|56|invalid|?");
+  Test(new Recovery(manual).target==null,"malformed manual destination");
+  var a=new Places(path,"LOCAL",0);a.Create();
+  File.WriteAllText(a.Home,"1,x,2");
+  try{a.ReadHome();Test(false,"bad home");}catch(InvalidDataException){Test(true,"bad home");}
+  var c=new CompassPoint(a.Death);c.Update("death,1,10,3,0".Split(','));c.Update("death,1,10,3,0".Split(','));
+  c.Update(null);Test(!c.fresh,"stale death cannot navigate");
+  c.Update(new[]{"death","none"});c.Update(new[]{"death","none"});
+  var past=new CompassPoint(a.Death);Test(past.point==null||!past.fresh,"old death not confirmed after restart");
+  var keys=Path.Combine(path,"keys");File.WriteAllText(keys,"G=C");
+  Test(new ShortcutMap(keys).Error!=null,"conflicting shortcuts");
+  Test(!Session.Valid("player,broken",true),"broken frame syntax");
+ }
+ static bool Pump(Func<bool> check,int ms=9000){
+  var sw=Stopwatch.StartNew();
+  while(!check()&&sw.ElapsedMilliseconds<ms){Forms.Application.DoEvents();Thread.Sleep(8);}
+  return check();
+ }
+ static int Feed(int pid){
+  using(var game=Process.GetProcessById(pid)){
+   var name="GeoScan1-"+game.SessionId+"-"+pid+"-radar";
+   using(var pipe=new NamedPipeServerStream(name,PipeDirection.Out,1))
+   using(var output=new StreamWriter(pipe)){
+    pipe.WaitForConnection();output.AutoFlush=true;
+    while(!game.HasExited){
+     output.WriteLine("GS1:radar:"+GetTickCount64()+":"+Base+"|warden,0,20,10");Thread.Sleep(45);
+    }
+   }
+  }return 0;
+ }
+ static void Faults(){
+  var name="Local\\GeoScan-Probe-"+Guid.NewGuid().ToString("N");
+  using(var finish=new EventWaitHandle(false,EventResetMode.ManualReset,name))
+  using(var game=Process.Start(new ProcessStartInfo(Forms.Application.ExecutablePath,"stub "+name){UseShellExecute=false,CreateNoWindow=true}))
+  using(var form=new Forms.Form()){
+   var handle=form.Handle;int n=0,lost=0;
+   var h=new Health();
+   string exe=Path.Combine(Forms.Application.StartupPath,"GeoScanEngine.exe");
+   using(var test=Process.Start(new ProcessStartInfo(exe,game.Id.ToString()){UseShellExecute=false,CreateNoWindow=true}))
+   using(var client=new EngineClient(game,form,"radar",s=>{if(h.Accept(s,true)&&h.Monitored)n++;else if(!h.Monitored)lost++;})){
+    try{
+     Test(Pump(()=>n>=5),"test source active");
+     if(test.HasExited||test.MainModule.FileName!=exe)throw new Exception("Not the test fixture");
+     var t=Stopwatch.StartNew();test.Kill();test.WaitForExit();
+     Test(Pump(()=>lost>0)&&!h.Monitored,"mock engine killed; invalidated");
+     var at=n;Test(Pump(()=>n>=at+3)&&h.Monitored,"client restarts mock engine");
+     Console.WriteLine("Restart to 3 samples {0} ms",t.ElapsedMilliseconds);
+     int prev=lost;finish.Set();game.WaitForExit(2000);
+     Test(Pump(()=>lost>prev,2100)&&!h.Check(game)&&!h.Monitored,"source exits mid-stream; invalidated");
+    }finally{finish.Set();}
+   }
+  }
+ }
+ [STAThread]static int Main(string[] args){
+  if(args[0]=="stub"){using(var ev=EventWaitHandle.OpenExisting(args[1]))ev.WaitOne(30000);return 0;}
+  if(args[0]=="pipeline")return Unified.Pipeline();
+  if(args[0]=="render")return Unified.Render();
+  if(args[0]=="bench")return Unified.Benchmark();
+  if(args[0]=="check"){Adversarial();Faults();return failures;}
+  try{return Feed(int.Parse(args[0]));}catch(IOException){return 0;}
+ }
+}

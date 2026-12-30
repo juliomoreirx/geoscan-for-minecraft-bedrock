@@ -99,6 +99,24 @@ partial class Radar {
   return store??(store=new RouteDb(places));
  }
  internal int[] Here(){return Trail.Block(data.Find(r=>r[0]=="player"));}
+ internal void RemovePin(int token,Pin p){
+  var db=Storage(token);
+  if(!db.List().Any(x=>x.Id==p.Id&&x.Name==p.Name&&x.At.SequenceEqual(p.At)))throw new InvalidOperationException("O lugar mudou. Abra a lista novamente.");
+  db.Remove(p.Id);
+  if(route.PinId==p.Id)route.Stop();
+ }
+ internal string ManualLabel {get{return HasManual?"X "+recovery.target[0]+"   Y "+recovery.target[1]+"   Z "+recovery.target[2]:"";}}
+ internal void RemoveMark(int token,string type,string expected){
+  if(token!=generation||!health.Fresh||health.State!=Health.Live)throw new InvalidOperationException("Confirme o mundo e o sinal antes de remover.");
+  if(type=="trail"){
+   Storage(token).ClearSteps();
+   if(route.Recording||route.Cursor>=0)route.Stop();
+  }else if(type=="manual"&&HasManual&&ManualLabel==expected){
+   if(places!=null)Places.Write(places.Manual,"");
+   recovery.target=null;recovery.stamp=null;recovery.manual=recovery.failed=false;
+   if(manualView){manualView=false;recovery.active=false;}
+  }else throw new InvalidOperationException("O ponto mudou. Abra Lugares novamente.");
+ }
  internal void Travel(string action,int token,Pin pin=null){
   if(action=="stop"){route.Stop();Normal();return;}
   var db=Storage(token);
@@ -209,8 +227,8 @@ partial class Unified {
   refresh=()=>{
    entries.Children.Clear();
    foreach(var point in radar.Storage(token).List()){
-    var p=point;var line=new DockPanel{Margin=new Thickness(0,4,0,2)};
-    var title=Text(p.Name,white,14);title.TextTrimming=TextTrimming.CharacterEllipsis;title.ToolTip=p.Name;
+    var p=point;var line=new StackPanel{Margin=new Thickness(0,8,0,2)};
+    var title=Text(p.Name,white,14);title.TextWrapping=TextWrapping.Wrap;title.ToolTip=p.Name;
     var buttons=new WrapPanel();
     var star=ActionButton(p.Favorite?"★":"☆",()=>invoke(()=>radar.Storage(token).Star(p.Id)));star.Foreground=warn;
     AutomationProperties.SetName(star,(p.Favorite?"Desfavoritar ":"Favoritar ")+p.Name);
@@ -219,9 +237,10 @@ partial class Unified {
     buttons.Children.Add(ActionButton("Renomear",()=>invoke(()=>radar.Storage(token).Rename(p.Id,field.Text))));
     buttons.Children.Add(ActionButton("Excluir",()=>{
      if(MessageBox.Show(w,"Excluir "+p.Name+"?","GeoScan",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
-      invoke(()=>radar.Storage(token).Remove(p.Id));
+      invoke(()=>radar.RemovePin(token,p));
     }));
-    DockPanel.SetDock(buttons,Dock.Right);line.Children.Add(buttons);line.Children.Add(title);
+    foreach(Button action in buttons.Children)if(action!=star)AutomationProperties.SetName(action,action.Content+" · "+p.Name+" · "+String.Join(", ",p.At));
+    line.Children.Add(title);line.Children.Add(buttons);
     entries.Children.Add(line);entries.Children.Add(Text("X "+p.At[0]+"    Y "+p.At[1]+"    Z "+p.At[2],muted,12));
    }
    if(entries.Children.Count==0)entries.Children.Add(Text("Nenhum lugar salvo neste perfil.",muted,14));

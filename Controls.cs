@@ -18,7 +18,7 @@ partial class Radar {
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.4 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.4.1 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+
@@ -145,6 +145,12 @@ partial class Unified {
   }));
   w.ShowDialog();
  }
+ void RemoveMark(string type,int generation,string point){
+  string question=type=="manual"?"Remover o ponto manual "+point+"?":"Remover a trilha de volta e parar sua gravação? O mapa de visitas será mantido.";
+  if(MessageBox.Show(this,question,"Remover marcação · "+radar.Profile,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  try{radar.RemoveMark(generation,type,point);Tick();}
+  catch(Exception ex){MessageBox.Show(this,ex.Message,"Não foi possível remover");}
+ }
  void Commands(string area=""){
   var panel=new StackPanel();var w=Dialog("Comandos e ajustes",panel,500);
   var input=Field("Procurar comando");panel.Children.Add(input);
@@ -159,7 +165,7 @@ partial class Unified {
   add("Lugares","Converter coordenadas · Nether e Superfície",Converter);
   add("Agora",radar.Discreet?"Desligar modo sem spoiler":"Ativar modo sem spoiler",TogglePrivacy);
   if(!radar.Discreet)add("Agora","Perfis de expedição",Expeditions);
-  add("Lugares","Pontos salvos e favoritos",ManagePins);
+  add("Lugares","Pontos salvos · favoritos e excluir lugares",ManagePins);
   add("Lugares","Marcar lugar",ManagePins);
   add("Lugares","Caixa-preta · mortes e ameaças",Incidents);
   add("Lugares","Mapa de trilhas por camada",()=>MapDialog(null));
@@ -176,7 +182,13 @@ partial class Unified {
   add("Lugares","Histórico de mortes · escolher destino",DeathPicker);
   add("Lugares","Última morte",()=>go("death"));
   add("Lugares","Salvar ponto manual",()=>go("mark"));
-  if(radar.HasManual)add("Lugares","Ver ponto manual",()=>go("manual"));
+  int markToken=radar.Generation;
+  if(radar.HasManual){
+   string location=radar.ManualLabel;
+   add("Lugares","Ver ponto manual",()=>go("manual"));
+   add("Lugares","Remover ponto manual · "+location,()=>RemoveMark("manual",markToken,location));
+  }
+  if(radar.Profile!="Temporário")add("Lugares","Remover trilha de volta",()=>RemoveMark("trail",markToken,""));
   add("Lugares","Escolher mundo · "+radar.Profile,()=>ProfileDialog(false));
   add("Lugares","Iniciar sessão temporária",()=>go("temp"));
   add("Lugares","Importar morte antiga",()=>ProfileDialog(true));

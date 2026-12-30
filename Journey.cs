@@ -141,6 +141,7 @@ sealed class RouteDb:IDisposable {
   if(n>=8192)throw new IOException("Mapa cheio · 8192 pontos preservados");
   Run("INSERT INTO visits(x,y,z,stamp,cut) VALUES("+String.Join(",",p)+",strftime('%s','now'),"+(cut?1:0)+")");
  }
+ internal void ClearSteps(){Run("DELETE FROM steps");}
  internal void Start(int[] p){
   Run("BEGIN IMMEDIATE");
   try{VisitPoint(p,true);Run("DELETE FROM steps");Save(0,p);Run("COMMIT");}catch{Run("ROLLBACK");throw;}
@@ -148,11 +149,12 @@ sealed class RouteDb:IDisposable {
 }
 sealed class Journey {
  internal readonly List<int[]> Path=new List<int[]>();
+ internal int? PinId;
  internal int[] Goal;
  internal string Label,Message;
  internal bool Recording;
  internal int Cursor=-1;
- internal void Stop(string reason=""){Recording=false;Cursor=-1;Goal=null;Label=null;Message=reason;Path.Clear();last=null;}
+ internal void Stop(string reason=""){Recording=false;Cursor=-1;PinId=null;Goal=null;Label=null;Message=reason;Path.Clear();last=null;}
  static int Gap(int[] a,int[] b){return Enumerable.Range(0,3).Max(i=>Math.Abs(a[i]-b[i]));}
  internal void Start(RouteDb db,int[] here){
   db.Start(here);Stop();Path.Add(here);last=here;Recording=true;Message="Gravando trilha";
@@ -163,7 +165,7 @@ sealed class Journey {
   if(Gap(path.Last(),here)>4)throw new InvalidOperationException("Volte ao fim da trilha em "+String.Join(", ",path.Last())+" antes de retornar.");
   Stop();Path.AddRange(path);last=here;Cursor=Path.Count-1;Advance(here);
  }
- internal void Navigate(Pin p){Stop();Goal=p.At;Label=p.Name;}
+ internal void Navigate(Pin p){Stop();PinId=p.Id;Goal=p.At;Label=p.Name;}
  void Advance(int[] p){
   while(Cursor>=0){
    var at=Path[Cursor];

@@ -62,12 +62,19 @@ partial class Unified {
   var msg=Text("",warn,13);msg.TextWrapping=TextWrapping.Wrap;
   string dir=Path.Combine(Path.GetDirectoryName(Preference("exp")),"expedicoes");
   var entries=new StackPanel();
-  Action refresh=()=>{
+  Action refresh=null;refresh=()=>{
    entries.Children.Clear();
    if(!Directory.Exists(dir))return;
    foreach(var path in Directory.GetFiles(dir,"*.exp").OrderBy(s=>s)){
     string file=path;
-    entries.Children.Add(ActionButton("Aplicar · "+Path.GetFileNameWithoutExtension(file),()=>{
+    var line=new DockPanel();string key=Path.GetFileNameWithoutExtension(file);
+    var remove=ActionButton("Remover",()=>{
+     if(MessageBox.Show(w,"Excluir o perfil de filtros "+key+"? Os filtros ativos serão mantidos.","Remover expedição",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+     try{File.Delete(file);refresh();msg.Text="Perfil removido.";name.Focus();}catch(Exception ex){msg.Text=ex.Message;}
+    });
+    AutomationProperties.SetName(remove,"Remover expedição "+key);
+    DockPanel.SetDock(remove,Dock.Right);line.Children.Add(remove);entries.Children.Add(line);
+    line.Children.Add(ActionButton("Aplicar · "+Path.GetFileNameWithoutExtension(file),()=>{
      try{
       bool[] values;int mask=Expedition.Decode(File.ReadAllText(file),fauna.Species.Length,out values);
       radar.SelectOres(mask);fauna.TemporarySpecies(values);w.Close();

@@ -101,9 +101,45 @@ partial class Unified {
   log.Add(new[]{-2,-8,10},1700000000000L,"recovered");
   r.ChooseDeath(log.Load().Last(),r.Generation,false);
   if(r.View().Aim.Y!=-8)throw new Exception("recovered");
+  token=r.Generation;
+  r.RemoveDeath(log.Load().First(),token,false);
+  if(r.View().Aim.Y!=-8)throw new Exception("unrelated death");
+  r.RemoveDeath(log.Load().Last(),token,false);
+  if(r.selectedDeath!=null)throw new Exception("removed target");
+  r.BindTest(lab);death(30);
+  if(log.Load().Count!=2)throw new Exception("removed record reappeared");
+  token=r.Generation;r.Command("mark");
+  if(!r.HasManual)throw new Exception("mark");
+  r.RemoveMark(token,"manual",r.ManualLabel);
+  if(r.HasManual||new Recovery(lab.Manual).target!=null)throw new Exception("manual remains");
+  var db=r.Storage(token);db.Add("First",new[]{8,20,4});db.Add("Second",new[]{8,20,4});
+  var a=db.List().First();r.Travel("pin",token,a);
+  r.RemovePin(token,db.List().Last());
+  if(r.View().Aim==null)throw new Exception("other pin");
+  r.RemovePin(token,a);
+  if(r.View().Aim!=null||db.List().Count!=0)throw new Exception("pin remains");
+  r.Travel("start",token);r.RemoveMark(token,"trail","");
+  if(db.Read().Count!=0||db.Map().Count==0)throw new Exception("trail");
+  Console.WriteLine("PASS remove manual, active pin, same-location pin, trail without map loss, death removal and reopen");
   r.BindTest(new Places(tmp,"Other",0));
   if(r.selectedDeath!=null||r.Journal(false).Load().Count!=0)throw new Exception("profile");
   try{r.ChooseDeath(old.Last(),token,false);throw new Exception("stale");}catch(InvalidOperationException){}
+  string source=Environment.GetEnvironmentVariable("GEOSCAN_HISTORY_COPY");
+  if(!String.IsNullOrEmpty(source)){
+   var mirror=new Places(tmp,"Mirror",0);mirror.Create();
+   File.Copy(Path.Combine(source,"mortes-v1.txt"),Path.Combine(Path.GetDirectoryName(mirror.Home),"mortes-v1.txt"));
+   r.BindTest(mirror);
+   var initial=r.Journal(false).Load();
+   foreach(var frame in Environment.GetEnvironmentVariable("GEOSCAN_HISTORY_FRAMES").Split(';')){
+    var lines=Probe.Rows(frame);r.Sample(lines);
+    if(!lines.First(x=>x[0]=="death").Skip(1).Take(3).Select(int.Parse).SequenceEqual(initial.First().At))throw new Exception("compass mismatch");
+   }
+   var recovered=initial.First(x=>x.Kind=="recovered");
+   r.ChooseDeath(recovered,r.Generation,false);
+   var aim=r.View().Aim;
+   if(aim.X!=recovered.At[0]+.5||aim.Y!=recovered.At[1]||aim.Z!=recovered.At[2]+.5||r.Journal(false).Load().Count!=initial.Count)throw new Exception("mirror");
+   Console.WriteLine("PASS live compass matches newest, stable history, recovered target XYZ on isolated copy");
+  }
   Console.WriteLine("PASS deaths, stable selection, reopen, recovered point, profile isolation");
   return 0;
  }

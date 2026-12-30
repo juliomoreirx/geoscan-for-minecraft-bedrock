@@ -1,4 +1,4 @@
-﻿# GeoScan 2.4 · Janela unificada
+﻿# GeoScan 2.4.1 · Janela unificada
 
 O instalador MSI adiciona o GeoScan ao menu Iniciar do usuário atual. Para remover o aplicativo, use Aplicativos instalados no Windows. Os perfis ficam em %LOCALAPPDATA% e são preservados.
 
@@ -26,6 +26,13 @@ A seta na borda aponta para o alvo principal. Uma posição antiga na busca de a
 ## Primeira abertura
 
 O guia verifica o sinal dos dois painéis. Escolha o perfil certo e a posição da faixa no topo ou embaixo. Ao concluir, o guia deixa de abrir automaticamente. Use **?** para reabri-lo. A paleta de comandos organiza as ações em Agora, Buscar, Lugares e Ajustes. Use Ctrl + K, digite “base”, pressione ↓ e depois Enter para voltar à base. Antes da primeira volta, use **Marcar base**.
+
+## Remover marcações
+
+- Em **Lugares**, escolha **Remover ponto manual**, **Limpar base** ou **Remover trilha de volta**. O mapa das áreas visitadas permanece salvo.
+- Para lugares nomeados, use **Lugares → Pontos salvos → Excluir**. Excluir o destino ativo interrompe a navegação até ele.
+- Em **Mortes**, use **Remover** ao lado das coordenadas. A bússola do jogo e a caixa-preta permanecem intactas. Para evitar que a mesma leitura reapareça, o último ponto removido pode ficar oculto no arquivo até a próxima leitura diferente.
+- Em **Agora → Perfis de expedição**, use **Remover** para excluir um conjunto de filtros. Para desfazer as marcações de mineração em conjunto, escolha **Mostrar novamente veios minerados** no modo Veios.
 
 ## Histórico de mortes
 

@@ -18,7 +18,7 @@ sealed class DeathEntry {
  internal static DeathEntry Parse(string line){
   var f=line.Split('|');long t;var p=new int[3];
   if(f.Length!=5||!long.TryParse(f[0],out t)||t<946684800000L||t>253402214400000L||
-    !new[]{"observed","recovered","legacy","event"}.Contains(f[1]))throw new InvalidDataException("Registro de morte inválido.");
+    !new[]{"observed","recovered","legacy","event","hidden"}.Contains(f[1]))throw new InvalidDataException("Registro de morte inválido.");
   for(int k=0;k<3;k++)if(!int.TryParse(f[k+2],out p[k])||Math.Abs((long)p[k])>30000000)
    throw new InvalidDataException("Coordenadas inválidas.");
   if(p[1]<-64||p[1]>319)throw new InvalidDataException("Altura fora da Superfície.");
@@ -28,16 +28,25 @@ sealed class DeathEntry {
 sealed class DeathLog {
  readonly string file;
  internal DeathLog(string folder){file=Path.Combine(folder,"mortes-v1.txt");}
- internal List<DeathEntry> Load(){
+ internal List<DeathEntry> Load(){return All().Where(r=>r.Kind!="hidden").ToList();}
+ internal bool Empty {get{return All().Count==0;}}
+ internal void Remove(DeathEntry item){
+  var all=All();int i=all.FindIndex(r=>r.Encode()==item.Encode());
+  if(i<0)throw new IOException("A lista mudou. Abra Mortes novamente.");
+  if(i==0)all[i].Kind="hidden";else all.RemoveAt(i);
+  Places.Write(file,String.Join(Environment.NewLine,all.Select(r=>r.Encode())));
+ }
+ List<DeathEntry> All(){
   if(!File.Exists(file))return new List<DeathEntry>();
   if(new FileInfo(file).Length>524288)throw new IOException("Histórico cheio. Os registros foram preservados.");
   return File.ReadAllLines(file).Where(s=>s.Length>0).Select(DeathEntry.Parse).OrderByDescending(e=>e.Stamp).ToList();
  }
  internal void Add(int[] at,long stamp,string kind){
-  var rows=Load();
+  var rows=All();
   var entry=DeathEntry.Parse(stamp+"|"+kind+"|"+String.Join("|",at));
   if(rows.Any(r=>r.Stamp==stamp&&r.At.SequenceEqual(at)))return;
   if(kind!="event"&&rows.Count>0&&rows[0].At.SequenceEqual(at))return;
+  rows.RemoveAll(r=>r.Kind=="hidden");
   if(rows.Count>=4096)throw new IOException("Histórico cheio. Os 4096 pontos foram preservados.");
   rows.Insert(0,entry);
   Places.Write(file,String.Join(Environment.NewLine,rows.Select(r=>r.Encode())));
@@ -59,7 +68,7 @@ partial class Radar {
   if(places==null||Session.Replay||compass.point==null||compass.dimension!=0)return;
   try{
    var log=Journal(false);
-   if(log.Load().Count==0)log.Add(compass.point,new DateTimeOffset(File.GetLastWriteTimeUtc(places.Death)).ToUnixTimeMilliseconds(),"legacy");
+   if(log.Empty)log.Add(compass.point,new DateTimeOffset(File.GetLastWriteTimeUtc(places.Death)).ToUnixTimeMilliseconds(),"legacy");
   }catch(Exception ex){HistoryError=ex.Message;}
  }
  internal void ResetHistory(){
@@ -74,6 +83,11 @@ partial class Radar {
    Journal(places==null).Add(recorded,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),changed?"event":"observed");
    HistoryError="";
   }catch(Exception ex){HistoryError=ex.Message;}
+ }
+ internal void RemoveDeath(DeathEntry item,int token,bool other){
+  if(token!=generation)throw new InvalidOperationException("O perfil mudou. Abra Mortes novamente.");
+  Journal(other).Remove(item);
+  if(selectedDeath!=null&&other==unassignedSelection&&selectedDeath.Encode()==item.Encode())Normal();
  }
  internal void ChooseDeath(DeathEntry entry,int token,bool unassigned){
   if(token!=generation||!health.Fresh||health.State!=Health.Live)throw new InvalidOperationException("Leitura ou perfil mudou. Abra Mortes novamente.");
@@ -97,15 +111,16 @@ partial class Unified {
   panel.Children.Add(scroll);
   var error=Text("",warn,13);error.TextWrapping=TextWrapping.Wrap;panel.Children.Add(error);
   bool other=radar.Profile=="Temporário";int page=0;
-  Action refresh=()=>{
+  Action refresh=null;refresh=()=>{
    list.Children.Clear();scroll.ScrollToTop();error.Text=radar.HistoryError;
    heading.Text=other?"Sem perfil · confirme o mundo antes de seguir":radar.Profile;
    try{
     var entries=radar.Journal(other).Load();
+    page=Math.Min(page,Math.Max(0,(entries.Count-1)/12));
     if(entries.Count==0){list.Children.Add(Text("Nenhuma posição registrada nesta lista.",muted,14));return;}
     foreach(var item in entries.Skip(page*12).Take(12)){
      var entry=item;
-     var label=entry.XYZ+"   ·   "+entry.Label+"   ·   "+entry.When;
+     var label=entry.XYZ+"\n"+entry.Label+"   ·   "+entry.When;
      var b=ActionButton(label,()=>{
       if(other&&MessageBox.Show(w,"O mundo deste registro é desconhecido. Você confirma que o ponto pertence ao mundo atual?","Confirmar destino",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
       try{
@@ -117,7 +132,14 @@ partial class Unified {
      b.HorizontalContentAlignment=HorizontalAlignment.Left;
      AutomationProperties.SetName(b,"Ir para "+label);
      if(entry.Kind=="recovered")b.Foreground=warn;
-     list.Children.Add(b);
+     var line=new DockPanel();
+     var remove=ActionButton("Remover",()=>{
+      if(MessageBox.Show(w,"Remover do histórico? A bússola do jogo não muda.\n"+label,"Remover registro",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+      try{radar.RemoveDeath(entry,token,other);refresh();Tick();scroll.Focus();}
+      catch(Exception ex){error.Text=ex.Message;}
+     });
+     AutomationProperties.SetName(remove,"Remover do histórico "+label);
+     DockPanel.SetDock(remove,Dock.Right);line.Children.Add(remove);line.Children.Add(b);list.Children.Add(line);
     }
     heading.Text+="   ·   "+(page*12+1)+"–"+Math.Min(entries.Count,(page+1)*12)+" de "+entries.Count;
    }catch(Exception ex){error.Text=ex.Message;}

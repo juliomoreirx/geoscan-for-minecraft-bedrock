@@ -232,10 +232,11 @@ partial class Fauna : Form {
     for (int i = 0; i < ids.Length; i++)
       list.SetItemChecked(i, value);
   }
+  partial void ForgetAnimal();
   void Receive(string line){
     if(line==null)health.Set(Health.Lost,"Leitor encerrado");
     else if(!health.Accept(line,false,engine==null?0:engine.QueueMs)){frame="";line="";}
-    if(String.IsNullOrEmpty(line)){memory.Clear();sightings.Clear();}
+    if(String.IsNullOrEmpty(line)){ForgetAnimal();memory.Clear();sightings.Clear();}
     if(line!=null&&Session.Recording)Session.Record(line);
           if (line == null) {
             frame = "";

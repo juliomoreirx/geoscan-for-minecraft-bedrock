@@ -18,7 +18,7 @@ static class Session {
  static StreamWriter output;
  static Stopwatch clock=new Stopwatch();
  const string Number=@"-?\d{1,7}(?:\.\d{1,6})?";
- static readonly Regex allowed=new Regex(@"^(?:player,N,N,N|angles,N,N|vein,[0-9],-?\d{1,7},-?\d{1,4},-?\d{1,7},-?\d{1,7},-?\d{1,4},-?\d{1,7},\d{1,6}|warden,N,N,N|death,(?:none|-?\d{1,8},-?\d{1,4},-?\d{1,8},[012])|loot_ready|drop,[a-z0-9_]{1,64},N,N,N|site,[a-z_]{1,40},-?\d{1,8},-?\d{1,4},-?\d{1,8},N|sections,\d+,decoded,\d+,confirmed,\d+|validation,\d+,repeated,\d+,stable,\d+|minecraft:[a-z0-9_]{1,64},-?\d{1,8},-?\d{1,4},-?\d{1,8},N,dy,N)$".Replace("N",Number).Replace(@"\d","[0-9]"));
+ static readonly Regex allowed=new Regex(@"^(?:player,N,N,N|angles,N,N|focus,[0-9],-?\d{1,7},-?\d{1,4},-?\d{1,7}|vein,[0-9],-?\d{1,7},-?\d{1,4},-?\d{1,7},-?\d{1,7},-?\d{1,4},-?\d{1,7},\d{1,6}|warden,N,N,N|death,(?:none|-?\d{1,8},-?\d{1,4},-?\d{1,8},[012])|loot_ready|drop,[a-z0-9_]{1,64},N,N,N|site,[a-z_]{1,40},-?\d{1,8},-?\d{1,4},-?\d{1,8},N|sections,\d+,decoded,\d+,confirmed,\d+|validation,\d+,repeated,\d+,stable,\d+|minecraft:[a-z0-9_]{1,64},-?\d{1,8},-?\d{1,4},-?\d{1,8},N,dy,N)$".Replace("N",Number).Replace(@"\d","[0-9]"));
  static readonly Regex fauna=new Regex(@"^N,N,N,N(?:\|[a-z_]{1,30},N,N,N,\d{1,10})*$".Replace("N",Number).Replace(@"\d","[0-9]"));
  public static bool Valid(string payload,bool radar){
   if(payload==null||payload.Length>1048576||payload.IndexOfAny(new[]{'\n','\r'})>=0)return false;

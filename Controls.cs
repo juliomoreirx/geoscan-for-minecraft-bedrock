@@ -18,7 +18,7 @@ partial class Radar {
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.1 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.2 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+
@@ -160,6 +160,7 @@ partial class Unified {
   add("Lugares","Iniciar trilha na entrada",()=>JourneyAction("start"));
   add("Lugares","Refazer trilha de volta",()=>JourneyAction("back"));
   add("Lugares","Parar trilha e navegação",()=>JourneyAction("stop"));
+  add("Agora","Recalcular alvo mais próximo",()=>{radar.oreLock.Reset();fauna.animalLock.Reset();Tick();});
   add("Agora","Alternar alvo do HUD",()=>UseAnimals(!animals));
   add("Agora","Mostrar os dois painéis",()=>Select(0));
   add("Agora","Mostrar só Radar",()=>Select(1));

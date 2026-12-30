@@ -4,6 +4,27 @@ using System.Collections.Generic;
 using System.IO;
 using GeoScan.Core;
 
+// Hold identity only. Never use a previous observation for direction or distance.
+sealed class FocusLock {
+ string filter,held;
+ long missing=-1;
+ internal void Reset(){held=null;missing=-1;}
+ internal bool Waiting {get{return missing>=0;}}
+ internal Signal Pick(string current,List<Signal> options,long now){
+  if(filter!=current){Reset();filter=current;}
+  if(held!=null){
+   var live=options.Find(s=>s.Key==held);
+   if(live!=null){missing=-1;return live;}
+   if(missing<0)missing=now;
+   if(now-missing<1800)return null;
+   Reset();
+  }
+  var nearest=options.FirstOrDefault();
+  if(nearest!=null)held=nearest.Key;
+  return nearest;
+ }
+ internal static long Now {get{return (long)(System.Diagnostics.Stopwatch.GetTimestamp()*1000.0/System.Diagnostics.Stopwatch.Frequency);}}
+}
 sealed class Signal {
  public string Name,Color,Shape,Note,Key;
  public double Rank;
@@ -37,18 +58,19 @@ sealed class Deck {
  }
 }
 partial class Radar {
+ internal readonly FocusLock oreLock=new FocusLock();
  internal bool Veins;
  internal int Priority;
  readonly HashSet<string> mined=new HashSet<string>();
  internal void VeinMode(bool active){
   Normal();filter=-1;Veins=active;
  }
- internal void ResetVeins(){mined.Clear();}
+ internal void ResetVeins(){mined.Clear();oreLock.Reset();}
  static string VeinAnchor(string[] r){return String.Join(",",r.Skip(1).Take(4));}
  internal void MarkVein(string expected){
   if(!Veins||Discreet||!health.Fresh)return;
   var found=View().Aim;
-  if(found!=null&&found.Key==expected&&mined.Count<4096)mined.Add(expected);
+  if(found!=null&&found.Key==expected&&mined.Count<4096){mined.Add(expected);oreLock.Reset();}
  }
  internal void ShowVeins(Deck v){
   v.Title="Veios · "+labels[Priority]+" primeiro";
@@ -65,9 +87,10 @@ partial class Radar {
    hit.Rank=(i==Priority?1000000:0)+Math.Min(40,N(r[8]))*2-hit.Distance-2*Math.Abs(hit.Y-v.Y);
    eligible.Add(hit);
   }
-  foreach(var hit in eligible.OrderByDescending(o=>o.Rank)){
-   v.Add(hit);if(v.Aim==null)v.Aim=hit;
-  }
+  var ordered=eligible.OrderByDescending(o=>o.Rank).ToList();
+  v.Aim=oreLock.Pick("vein/"+mask+"/"+Priority,ordered,FocusLock.Now);
+  foreach(var hit in ordered.OrderByDescending(o=>o==v.Aim))v.Add(hit);
+  if(oreLock.Waiting)v.Empty="Veio sem sinal · reconferindo";
   v.Extra="≥ mínimo observado · até 64 veios · "+mined.Count+" ocultos";
  }
  internal void StartPanel(){
@@ -175,17 +198,27 @@ partial class Radar {
     string[] symbols={"◆","⬢","■","○","▲","●","✚","★","■","◆"};
     var mask=filter<0?selected:1<<filter;
     var result=Nearest(data,mask);
-    foreach(var r in result){
-     int k=Array.FindIndex(keys,key=>r[0].Contains(key));
-     var s=new Signal(labels[k],N(r[1])+.5,N(r[2]),N(r[3])+.5,k==3?"C9CDD0":colors[k],symbols[k]);
-     v.Add(s);if(v.Aim==null)v.Aim=s;
+    var choices=new List<Signal>();
+    foreach(var r in data.Where(row=>row[0]=="focus"||row[0].StartsWith("minecraft:"))){
+     int j=r[0]=="focus"?2:1;
+     int k=j==2?int.Parse(r[1]):Array.FindIndex(keys,key=>r[0].Contains(key));
+     if(k<0||(mask&(1<<k))==0)continue;
+     var hit=new Signal(labels[k],N(r[j])+.5,N(r[j+1]),N(r[j+2])+.5,k==3?"C9CDD0":colors[k],symbols[k]);
+     hit.Key=k+"/"+r[j]+"/"+r[j+1]+"/"+r[j+2];
+     hit.Distance=new Target(hit.Name,hit.X,hit.Y,hit.Z).Distance(v.X,v.Y,v.Z);
+     if(hit.Distance<=40.01)choices.Add(hit);
     }
+    var ordered=choices.OrderBy(h=>h.Distance).ToList();
+    v.Aim=oreLock.Pick("ore/"+mask,ordered,FocusLock.Now);
+    foreach(var hit in ordered.OrderByDescending(h=>h==v.Aim).GroupBy(h=>h.Name).Select(g=>g.First()))v.Add(hit);
     if(filter>=0)v.Title="Foco · "+labels[filter];
-    if(result.Count==0&&Nearest(data).Count>0)v.Empty="Sem sinal no filtro";
+    if(v.Aim!=null)v.Extra="Alvo fixado · Ctrl + K para recalcular";
+    if(oreLock.Waiting)v.Empty="Alvo sem sinal · reconferindo";
+    else if(result.Count==0&&Nearest(data).Count>0)v.Empty="Sem sinal no filtro";
    }
    if(trail.home!=null&&route.Goal==null){
     var h=v.Block(trail.home,"Base",trail.ReturnHint(here));
-    v.Add(h,showTrail,true);if(showTrail||(!Veins&&v.Aim==null))v.Aim=h;
+    v.Add(h,showTrail,true);if(showTrail)v.Aim=h;
     v.Extra=here.SequenceEqual(trail.home)?"Você chegou à base":"Base  ·  "+h.XYZ+"   ·   "+v.Turn(h)+"   ·   "+h.Distance.ToString("0.0")+" m";
    }
   }
@@ -196,6 +229,8 @@ partial class Radar {
  }
 }
 partial class Fauna {
+ partial void ForgetAnimal(){animalLock.Reset();}
+ internal readonly FocusLock animalLock=new FocusLock();
  internal void StartPanel(){var handle=Handle;StartReader();}
  internal string[] Species {get{return names;}}
  internal bool Checked(int i){return list.GetItemChecked(i);}
@@ -209,19 +244,23 @@ partial class Fauna {
   if(health.Expire()){memory.Clear();sightings.Clear();frame="";}
   var v=new Deck{Title=FocusIndex<0?"Fauna":"Busca · "+names[FocusIndex],State=health.State,Radius=96,Reason=health.Detail,
    Empty=FocusIndex>=0?"Procurando "+names[FocusIndex]+"…":list.CheckedItems.Count==0?"Selecione as espécies":"Sem animais à vista"};
-  if(frame==""||health.State!=Health.Live)return v;
+  if(frame==""||health.State!=Health.Live){animalLock.Reset();return v;}
   var records=frame.Split('|');var p=records[0].Split(',');
   v.HasPlayer=true;v.X=N(p[0]);v.Y=N(p[1]);v.Z=N(p[2]);v.Yaw=N(p[3])*Math.PI/180;
   foreach(string row in records.Skip(1)){
    var a=row.Split(',');int id=Array.IndexOf(ids,a[0]);
    if(id<0||(FocusIndex>=0?id!=FocusIndex:!Checked(id)))continue;
    var c=palette[id%palette.Length];
-   v.Add(new Signal(names[id],N(a[1]),N(a[2]),N(a[3]),c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2")),false);
+   v.Add(new Signal(names[id],N(a[1]),N(a[2]),N(a[3]),c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2")){Key=a[0]+"/"+a[4]},false);
   }
-  foreach(var group in v.Dots.OrderBy(t=>t.Distance).GroupBy(t=>t.Name)){
+  var ordered=v.Dots.OrderBy(t=>t.Distance).ToList();
+  string mode=FocusIndex>=0?"search/"+FocusIndex:"list/"+String.Join(",",list.CheckedIndices.Cast<int>());
+  v.Aim=animalLock.Pick(mode,ordered,FocusLock.Now);
+  foreach(var group in ordered.OrderByDescending(t=>t==v.Aim).GroupBy(t=>t.Name)){
    var s=group.First();s.Name+=" ×"+group.Count();v.Rows.Add(s);
   }
-  v.Aim=v.Rows.FirstOrDefault();
+  if(v.Aim!=null)v.Extra="Alvo fixado · Ctrl + K para recalcular";
+  if(animalLock.Waiting){v.Empty="Animal sem sinal · reconferindo";return v;}
   Spot past;
   if(v.Aim==null&&FocusIndex>=0&&memory.TryGetValue(FocusIndex,out past)){
    v.Aim=new Signal(names[FocusIndex],past.X,past.Y,past.Z,"FFC75B","○","Posição antiga"){Historic=true};

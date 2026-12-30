@@ -447,7 +447,7 @@ partial class Radar:Form {
  internal Action UiFilters=null,UiCommands=null;
  internal bool Discreet;
  internal static List<string[]> SafeRows(List<string[]> rows){
-  return rows.FindAll(r=>r.Length>0&&!r[0].StartsWith("minecraft:",StringComparison.Ordinal)&&r[0]!="drop"&&r[0]!="vein");
+  return rows.FindAll(r=>r.Length>0&&!r[0].StartsWith("minecraft:",StringComparison.Ordinal)&&r[0]!="drop"&&r[0]!="vein"&&r[0]!="focus");
  }
  internal void Privacy(bool enabled){
   Discreet=enabled;

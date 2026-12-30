@@ -1,4 +1,4 @@
-﻿# GeoScan 2.1 · Janela unificada
+﻿# GeoScan 2.2 · Janela unificada
 
 O instalador MSI adiciona o GeoScan ao menu Iniciar do usuário atual. Para remover o aplicativo, use Aplicativos instalados no Windows. Os perfis ficam em %LOCALAPPDATA% e são preservados.
 
@@ -34,6 +34,12 @@ O guia verifica o sinal dos dois painéis. Escolha o perfil certo e a posição 
 - Para usar a faixa sobre o jogo, ligue o HUD. O retorno usa o modo de minérios. O alerta de Warden continua prioritário. **Parar trilha e navegação** mantém os pontos gravados.
 - A gravação para em caso de perda de sinal, mudança de perfil, morte confirmada ou salto maior que oito blocos em um eixo entre amostras. Saltos menores podem passar despercebidos. Para começar a volta, esteja a no máximo quatro blocos por eixo do último ponto.
 - Os dados ficam em SQLite na pasta local de cada perfil e dimensão. Limites de 128 lugares e uma trilha de até 2.048 pontos por perfil e dimensão. A trilha anterior só é substituída após confirmação. A base continua no arquivo local compatível com a versão anterior.
+
+## Foco automático
+
+O Radar fixa o bloco elegível mais próximo em distância 3D. O painel e o HUD seguem a mesma coordenada enquanto houver confirmação em 40 m, mesmo que outro bloco fique mais perto. Na Fauna, acompanham o mesmo animal em movimento enquanto o identificador local estiver disponível. Vale para um ou vários filtros. Em Veios, a prioridade escolhida define o grupo inicial.
+
+Ao perder o sinal do alvo, a seta é suspensa por até 1,8 s de reconferência. Se o alvo não voltar, o próximo disponível é escolhido. A ausência pode ser coleta, saída de alcance ou perda de leitura. Mudar o filtro ou usar **Ctrl + K → Recalcular alvo mais próximo** permite uma nova escolha. Uma posição histórica de animal aparece identificada no painel, sem direção no HUD. O alerta de Warden continua prioritário.
 
 ## Copiloto de expedição
 

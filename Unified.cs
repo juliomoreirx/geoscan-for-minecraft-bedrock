@@ -14,8 +14,8 @@ using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("GeoScan")]
 [assembly:System.Reflection.AssemblyProduct("GeoScan")]
 [assembly:System.Reflection.AssemblyDescription("Radar e navegação de expedições")]
-[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.2.0.0")]
 
 partial class Radar {
  internal static Radar Embed(Process game){
@@ -44,18 +44,9 @@ partial class Fauna {
   if(frame==""||health.State!=Health.Live||(DateTime.UtcNow-last).TotalMilliseconds>Health.TimeoutMs){
    hud.Display("FAUNA","Sem leitura atual",2);return;
   }
-  var records=frame.Split('|');var p=records[0].Split(',');
-  double x=N(p[0]),y=N(p[1]),z=N(p[2]),yaw=N(p[3]);
-  double best=double.MaxValue;Spot target=null;
-  int focus=search.SelectedIndex-1;
-  for(int i=1;i<records.Length;i++){
-   var a=records[i].Split(',');int id=Array.IndexOf(ids,a[0]);
-   if(id<0||(focus>=0?id!=focus:!list.GetItemChecked(id)))continue;
-   var pt=new Spot{Kind=id,X=N(a[1]),Y=N(a[2]),Z=N(a[3])};
-   var d=pt.Distance(x,y,z);if(d<best){best=d;target=pt;}
-  }
-  if(target==null){hud.Display(focus<0?"Fauna":names[focus],"Sem sinal no filtro",0);return;}
-  Radar.ShowDirection(hud,"●  "+names[target.Kind],best,target.X-x,target.Z-z,target.Y,y,yaw);
+  var view=View();var target=view.Aim;
+  if(target==null||target.Historic){hud.Display("Fauna",target==null?view.Empty:"Sem sinal atual",0);return;}
+  Radar.ShowDirection(hud,target.Name,target.Distance,target.X-view.X,target.Z-view.Z,target.Y,view.Y,view.Yaw*180/Math.PI);
  }
 }
 partial class Unified : Window {
@@ -226,7 +217,7 @@ partial class Unified : Window {
   ShowActivated=false;
   radar=Radar.Embed(game);
   fauna=new Fauna{embedded=true,TopLevel=false,ShowInTaskbar=false};
-  Title=Session.Portable?"GeoScan 2.1 · Portátil":"GeoScan 2.1";WindowStartupLocation=WindowStartupLocation.CenterScreen;
+  Title=Session.Portable?"GeoScan 2.2 · Portátil":"GeoScan 2.2";WindowStartupLocation=WindowStartupLocation.CenterScreen;
   ResizeMode=ResizeMode.CanMinimize;SizeToContent=SizeToContent.Height;
   Background=Ink("061216");FontFamily=new FontFamily("Segoe UI");
   var root=new StackPanel{Margin=new Thickness(10)};
@@ -243,7 +234,7 @@ partial class Unified : Window {
     brand.Children.Add(new Image{Source=Icon,Width=27,Height=27,Margin=new Thickness(0,0,9,0)});
    }
   }
-  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.1",mint,12));
+  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.2",mint,12));
   header.Children.Add(brand);
   var panels=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
   left=mines.Card;right=wildlife.Card;

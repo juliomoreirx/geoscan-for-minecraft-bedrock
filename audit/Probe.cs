@@ -60,9 +60,42 @@ partial class Unified {
   var h=new MicroHud();u.radar.ShowTarget(h);h.Snapshot("build/ui-hud.png");
   return 0;
  }
+ static void TestFocus(Unified u){
+  var r=u.radar;
+  foreach(int mask in new[]{1,5}){
+   r.oreLock.Reset();r.SelectOres(mask);
+   r.Sample(Probe.Rows(Probe.Base+"|minecraft:diamond_ore,7,23,0,8.1,dy,3|minecraft:iron_ore,12,20,0,12.5,dy,0"));
+   var first=r.View().Aim;
+   if(first==null||first.X!=7.5)throw new Exception("first target");
+   var next=Probe.Base.Replace("player,0","player,6")+"|minecraft:diamond_ore,5,20,0,0.7,dy,0|minecraft:iron_ore,6,20,0,0.7,dy,0";
+   r.Sample(Probe.Rows(next+"|focus,0,7,23,0"));
+   var live=r.View().Aim;
+   if(live==null||live.Key!=first.Key||live.Distance>=first.Distance||live.Y!=23)throw new Exception("ore jump");
+   r.Sample(Probe.Rows(next));if(r.View().Aim!=null)throw new Exception("stale target");
+   r.Sample(Probe.Rows(next+"|minecraft:deepslate_diamond_ore,7,23,0,3.4,dy,3"));
+   if(r.View().Aim.Key!=first.Key)throw new Exception("variant");
+  }
+  var animal=u.fauna;animal.TemporarySpecies(Enumerable.Repeat(true,animal.Species.Length).ToArray());
+  var receive=typeof(Fauna).GetMethod("Receive",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+  foreach(int mode in new[]{-1,Array.IndexOf(animal.Species,"Vaca")}){
+   animal.FocusIndex=mode;
+   receive.Invoke(animal,new object[]{"0,20,0,0|cow,3,20,0,5|cow,8,20,0,7"});
+   if(animal.View().Aim.Key!="cow/5")throw new Exception("nearest cow");
+   receive.Invoke(animal,new object[]{"1,20,0,170|cow,2,20,0,7|pig,1,20,0,9|cow,9,20,0,5"});
+   var hit=animal.View().Aim;
+   if(hit.Key!="cow/5"||hit.X!=9||hit.Distance!=8)throw new Exception("animal jump");
+   receive.Invoke(animal,new object[]{"1,20,0,170|cow,2,20,0,7"});
+   if(animal.View().Aim!=null)throw new Exception("ghost");
+  }
+  var focus=new FocusLock();var options=new List<Signal>{new Signal("A",0,0,0,""){Key="a"}};
+  focus.Pick("a",options,0);options[0].Key="b";
+  if(focus.Pick("a",options,100)!=null||focus.Pick("a",options,1899)!=null||focus.Pick("a",options,1900).Key!="b")throw new Exception("reacquire");
+  r.SelectOres(1023);r.oreLock.Reset();
+  Console.WriteLine("PASS stable ore and cow in single and multi filters, movement, loss, grace, reacquisition");
+ }
  internal static int Benchmark(){
   var u=new Unified(Process.GetCurrentProcess());
-  u.SetPrivacy(false);
+  u.SetPrivacy(false);TestFocus(u);
   u.radar.Sample(Probe.Rows(Probe.Base+"|minecraft:diamond_ore,2,20,0,2,dy,0|warden,0,20,10"));
   u.Tick();
   var report=u.DiagnosticReport();

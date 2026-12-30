@@ -2,7 +2,7 @@
 Push-Location "$PSScriptRoot/.."
 try{
  $folder=New-Item -ItemType Directory ("build/install-test-"+[guid]::NewGuid())
- $msi=(Resolve-Path dist/GeoScan-2.1.msi).Path
+ $msi=(Resolve-Path dist/GeoScan-2.2.msi).Path
  $log=Join-Path $folder 'extract.log'
  $wi=New-Object -ComObject WindowsInstaller.Installer
  $db=$wi.OpenDatabase($msi,0)
@@ -21,7 +21,7 @@ try{
  }
  foreach($name in 'GeoScan.exe','GeoScanEngine.exe','LEIA-ME.md'){
   $installed=Get-ChildItem $folder -File -Recurse -Filter $name
-  if(!$installed -or (Get-FileHash $installed.FullName).Hash -ne (Get-FileHash "dist/GeoScan2/$name").Hash){throw "MSI $name"}
+  if(!$installed -or (Get-FileHash $installed.FullName).Hash -ne (Get-FileHash "dist/GeoScan22/$name").Hash){throw "MSI $name"}
   Write-Output "PASS extract and SHA256 $name"
  }
 }finally{Pop-Location}

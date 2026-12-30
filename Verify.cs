@@ -65,7 +65,11 @@ class Verify {
     string packet="GS1:"+module+":42:"+frames[n];
     if(EngineClient.Parse(packet,module,43)!=got)return 8;
     Deck deck=radar?((Radar)f).View():((Fauna)f).View();
-    if(!deck.HasPlayer||deck.Aim==null||deck.Aim.Name.IndexOf(radar?n==0?"Ferro":"Diamante":n==0?"Vaca":"Porco")!=0)return 9;
+    if(radar&&n==1){
+     if(deck.Aim!=null||!((Radar)f).oreLock.Waiting)throw new Exception("missing block must not silently change target");
+     ((Radar)f).SelectOres(1);deck=((Radar)f).View();
+    }
+    if(!deck.HasPlayer||deck.Aim==null||deck.Aim.Name.IndexOf(radar?n==0?"Ferro":"Diamante":"Vaca")!=0)return 9;
     Unified.RenderTest(deck,module);
     InputTests.Render(f,module);using(var img=new Bitmap(f.Width,f.Height))f.DrawToBitmap(img,f.ClientRectangle);
     Console.WriteLine(module+" frame "+n+" @"+clock.ElapsedMilliseconds+" ms");n++;

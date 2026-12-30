@@ -30,6 +30,22 @@ struct Channel {
   }
  }
 };
+void reportFocus(Pos pos,const Blocks& blocks,std::set<Pos>& recent){
+ std::set<Pos> listed;
+ emitBlocks(pos,blocks,nullptr,&listed);
+ for(auto it=recent.begin();it!=recent.end();){
+  auto k=*it;
+  if(std::hypot(k[0]+.5-pos[0]*.01,k[1]-pos[1]*.01,k[2]+.5-pos[2]*.01)>40){
+   it=recent.erase(it);continue;
+  }
+  ++it;
+  if(listed.count(k))continue;
+  auto block=blocks.find(k);if(block==blocks.end())continue;
+  int kind=veins::type(block->second);
+  if(kind>=0)reportf("focus,%d,%d,%d,%d\n",kind,k[0],k[1],k[2]);
+ }
+ for(auto& k:listed)if(recent.size()<512)recent.insert(k);
+}
 int main(int argc,char **argv){
  if(argc!=2)return 1;
  DWORD pid=atoi(argv[1]),session=0;
@@ -53,6 +69,8 @@ int main(int argc,char **argv){
  ULONGLONG idle=GetTickCount64(),indexed=0,next=0,terrainAt=0;
  Pos cached{};
  Blocks blocks;
+ // Remember positions only. A position must still exist in the current confirmed scan.
+ std::set<Pos> recent;
  std::string terrain;
  ULONGLONG epoch=1,jobEpoch=0;
  std::set<A> lastSections;
@@ -68,7 +86,7 @@ int main(int argc,char **argv){
   }
   idle=start;
   if(plan!=mode){
-   ++epoch;lastSections.clear();
+   ++epoch;lastSections.clear();recent.clear();
    if((plan&1)&&!(mode&1)){discover();previous.clear();terrain.clear();}
    mode=plan;next=indexed=0;idx={};tags.clear();misses=0;
   }
@@ -113,7 +131,7 @@ int main(int argc,char **argv){
   // No shared validated section means continuity is unknown, never a world ID.
   if(!ok||!camera||pos[1]<-6400||pos[1]>=32000)sections.clear();
   if(!lastSections.empty()&&std::none_of(sections.begin(),sections.end(),[&](A a){return lastSections.count(a);})){
-   ++epoch;terrain.clear();previous.clear();tags.clear();idx={};indexed=next=0;
+   ++epoch;recent.clear();terrain.clear();previous.clear();tags.clear();idx={};indexed=next=0;
   }
   lastSections=std::move(sections);
   radar.epoch=fauna.epoch=epoch;
@@ -140,7 +158,8 @@ int main(int argc,char **argv){
     urgent::collect(idx.items);
     urgent::refresh(idx,idx.items);
     if(indexed&&GetTickCount64()-indexed<4000)loot::report(pos,idx.items);
-    output+=terrain;emitBlocks(pos,blocks);
+    output+=terrain;
+    reportFocus(pos,blocks,recent);
     radar.validated=terrainAt;
     radar.send(output);
    }

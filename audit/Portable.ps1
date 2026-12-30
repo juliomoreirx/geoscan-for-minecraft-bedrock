@@ -2,9 +2,9 @@
 Push-Location "$PSScriptRoot/.."
 try{
  $dir=New-Item -ItemType Directory ("build/portable-test-"+[guid]::NewGuid())
- Expand-Archive dist/GeoScan-2.1-Portatil.zip $dir.FullName
+ Expand-Archive dist/GeoScan-2.2-Portatil.zip $dir.FullName
  foreach($file in 'GeoScan.exe','GeoScanEngine.exe','LEIA-ME.md'){
-  if((Get-FileHash "dist/GeoScan2/$file").Hash -ne (Get-FileHash "$dir/$file").Hash){throw $file}
+  if((Get-FileHash "dist/GeoScan22/$file").Hash -ne (Get-FileHash "$dir/$file").Hash){throw $file}
  }
  if(!(Test-Path "$dir/GeoScan.portable") -or (Test-Path "$dir/Dados")){throw 'Portable data'}
  @'

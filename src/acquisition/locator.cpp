@@ -380,6 +380,13 @@ struct Saved {
   std::vector<unsigned> data;
   std::vector<A> entries;
   Blocks ores;
+  std::set<Pos> consistent;
+  void verifyCell(const Saved& prior,const Pos& cell,const std::string& name){
+    // Changes elsewhere in the section do not invalidate this freshly decoded cell.
+    auto last=prior.ores.find(cell);
+    if(last!=prior.ores.end()&&last->second==name&&(prior.samples>=2||prior.consistent.count(cell)))
+      consistent.insert(cell);
+  }
 };
 std::map<std::pair<A, Pos>, Saved> previous;
 bool landmark(const std::string &name){
@@ -403,7 +410,7 @@ Blocks scan(Pos pos, int radius) {
   // Some sessions have only one client copy of each section. Require three
   // identical snapshots of both packed cells and palette before using it.
   std::map<Pos, std::set<A>> sources;
-  std::set<Pos> stable;
+  std::set<Pos> stable,stableCells;
 
   for (auto s : list) {
     int bits = 0, best = 1;
@@ -469,6 +476,8 @@ Blocks scan(Pos pos, int radius) {
       Pos xyz = {s.origin[0] + i / 256, s.origin[1] + i % 16,
                  s.origin[2] + i / 16 % 16};
       saved.ores[xyz] = name;
+      if(!outer&&old!=previous.end()&&!old->second.outer&&!landmark(name))
+        saved.verifyCell(old->second,xyz,name);
       hits[{xyz, name}].insert(s.at);
     }
   }
@@ -476,6 +485,7 @@ Blocks scan(Pos pos, int radius) {
     if (snapshot.data.empty()) continue;
     sources[key.second].insert(key.first);
     if(snapshot.samples >= 3) stable.insert(key.second);
+    else stableCells.insert(snapshot.consistent.begin(),snapshot.consistent.end());
   }
   previous.swap(next);
   Blocks out;
@@ -484,7 +494,7 @@ Blocks scan(Pos pos, int radius) {
     auto origin = key.first;
     for (int &v : origin) v -= (v % 16 + 16) % 16;
     if (ids.size() >= 2) out[key.first] = key.second;
-    else if (stable.count(origin) && sources[origin].size() == 1) {
+    else if ((stable.count(origin)||stableCells.count(key.first)) && sources[origin].size() == 1) {
       out[key.first] = key.second;
       ++repeated;
     }
@@ -497,7 +507,7 @@ Blocks scan(Pos pos, int radius) {
 #ifndef GEOSCAN_POSITION_ONLY
 #include "loot.h"
 #include "deathpoint.h"
-void emitBlocks(Pos pos,const Blocks &blocks,const char *filter=nullptr){
+void emitBlocks(Pos pos,const Blocks &blocks,const char *filter=nullptr,std::set<Pos>* listed=nullptr){
       std::map<std::string, std::pair<double, Pos>> nearest;
       for (auto &[k, name] : blocks) {
         double d = std::hypot(k[0] + .5 - pos[0] / 100., k[1] - pos[1] / 100.,
@@ -513,6 +523,7 @@ void emitBlocks(Pos pos,const Blocks &blocks,const char *filter=nullptr){
       }
       for (auto &[name, item] : nearest) {
         auto [d, k] = item;
+        if(listed)listed->insert(k);
         reportf("%s,%d,%d,%d,%.2f,dy,%.2f\n", name.c_str(), k[0], k[1], k[2], d,
                k[1] - pos[1] / 100.);
       }

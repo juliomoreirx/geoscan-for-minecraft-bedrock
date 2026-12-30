@@ -65,7 +65,7 @@ sealed class Health {
   if(String.IsNullOrEmpty(line)){Set(Lost,"Sem posição válida no mundo superior");return false;}
   if(!Session.Valid(line,radar)){Set(Lost,"Formato de leitura inválido");return false;}
   var rows=line.Split('|');
-  int veins=0;
+  int veins=0,focus=0;
   int players=0,angles=0,deaths=0,sections=0,validations=0;bool terrain=false,index=false,valid=true;
   for(int i=0;i<rows.Length;i++){
    var v=rows[i].Split(',');
@@ -84,6 +84,7 @@ sealed class Health {
      valid&=++deaths==1&&(v[1]=="none"||(In(v[1],-30000000,30000000)&&In(v[2],-2048,2048)&&In(v[3],-30000000,30000000)));
      break;
     case "loot_ready":valid&=!index;index=true;break;
+    case "focus":valid&=++focus<=512&&XYZ(v,2);break;
     case "vein":valid&=++veins<=64&&XYZ(v,2)&&XYZ(v,5)&&In(v[8],1,300000);break;
     case "warden":valid&=XYZ(v,1);break;
     case "drop":valid&=XYZ(v,2);break;

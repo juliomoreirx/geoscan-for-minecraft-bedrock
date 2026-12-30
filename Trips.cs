@@ -75,9 +75,9 @@ partial class Radar {
    return true;
   }
   int[] b=showTrail?trail.home:route.Goal;
-  if(b==null&&Veins&&!Discreet){
+  if(b==null&&!Discreet){
    var v=View();var nearest=v.Aim;
-   if(nearest==null){hud.Display("Veios","Sem sinal no filtro",0);return true;}
+   if(nearest==null){hud.Display(Veins?"Veios":"Radar",v.Empty,0);return true;}
    ShowDirection(hud,nearest.Name,nearest.Distance,nearest.X-v.X,nearest.Z-v.Z,nearest.Y,v.Y,v.Yaw*180/Math.PI);
    return true;
   }

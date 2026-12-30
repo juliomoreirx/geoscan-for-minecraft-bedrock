@@ -99,7 +99,14 @@ partial class Unified {
    title.Text=v.Title;layer.Text=v.HasPlayer?"Sua camada   Y "+Math.Floor(v.Y):v.State;
    scope.Data=v;scope.InvalidateVisual();rows.Children.Clear();
    scale.Text=(v.North?"NORTE ↑":"FRENTE ↑")+"    /    "+v.Radius+" m";
-   foreach(var s in v.Rows)rows.Children.Add(Row(s.Shape+"  "+s.Name,s.Distance.ToString("0.0")+" m","Y "+Math.Floor(s.Y),Ink(s.Color),12));
+   foreach(var s in v.Rows){
+    var row=Row(s.Shape+"  "+s.Name,s.Distance.ToString("0.0")+" m","Y "+Math.Floor(s.Y),Ink(s.Color),12);
+    if(v.History){
+     foreach(TextBlock field in row.Children)field.ToolTip=s.XYZ;
+     AutomationProperties.SetName((TextBlock)row.Children[0],s.Name+" · "+s.XYZ);
+    }
+    rows.Children.Add(row);
+   }
    if(!v.HasPlayer){
     rows.Children.Clear();
     var help=Text(v.State==Health.Blocked?"Verifique a versão do jogo":v.State==Health.Waiting?"Carregue o mundo":"Reconectando ao jogo",white,15);
@@ -112,15 +119,17 @@ partial class Unified {
     empty.TextWrapping=TextWrapping.Wrap;empty.Margin=new Thickness(0,25,4,6);rows.Children.Add(empty);
    }
    var aim=v.Aim;
-   target.Text=aim==null?v.HasPlayer?v.Empty:"Estado da leitura":aim.Name+"  ·  "+aim.Distance.ToString("0.0")+" m";
+   target.Text=v.Arrived?"Você chegou à base":aim==null?v.HasPlayer?v.Empty:"Estado da leitura":aim.Name+"  ·  "+aim.Distance.ToString("0.0")+" m";
    if(!target.IsKeyboardFocused)target.Foreground=aim==null?muted:Ink(aim.Color);
    target.ToolTip=target.Text;
-   direction.Text=aim==null?"":v.Turn(aim);
+   direction.Text=aim==null||v.Arrived?"":v.Turn(aim);
    if(aim!=null){
     double dy=Math.Floor(aim.Y)-Math.Floor(v.Y);
     coords.Text=aim.XYZ+"      "+(dy==0?"Mesma camada":dy>0?"↑ Suba "+dy:"↓ Desça "+(-dy));
-   }else coords.Text=v.HasPlayer?"Aguardando um alvo":v.Reason;
+   }else if(v.History&&v.Rows.Count>0)coords.Text=v.Rows[0].XYZ;
+   else coords.Text=v.HasPlayer?"Aguardando um alvo":v.Reason;
    extra.Text=v.Extra!=""?v.Extra:aim!=null&&!String.IsNullOrEmpty(aim.Note)?aim.Note:v.State==Health.Partial?v.Reason:v.HasPlayer?v.Dots.Count+(v.Dots.Count==1?" sinal no radar":" sinais no radar"):"Aguardando o jogo";
+   if(v.Arrived)extra.Text="Parar retorno mantém sua base salva.";
    if(!v.HasPlayer)extra.Text="Ctrl + J   ·   Ver diagnóstico local";
    extra.ToolTip=extra.Text;
    details.Text=v.HasPlayer?"XYZ   "+Math.Floor(v.X)+"    "+Math.Floor(v.Y)+"    "+Math.Floor(v.Z)+"      ·      "+(v.North?"Norte no topo":"Azimute "+(v.Yaw*180/Math.PI).ToString("0.0")+"°"):"";

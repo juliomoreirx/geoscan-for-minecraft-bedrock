@@ -15,7 +15,7 @@ partial class Radar {
   var next=new Recovery(world==null?null:world.Manual);
   ChangeRoute();
   places=world;deaths=points;compass=points[0];recovery=next;
-  trail.home=home;trail.points.Clear();away=manualView=showTrail=showDrops=showSites=false;
+  trail.home=home;trail.points.Clear();away=manualView=returnHome=showTrail=showDrops=showSites=false;
   drops=new Drops();arrival.Reset();chosen=null;generation++;Invalidate();
  }
  bool ReadDeath(string[] row){

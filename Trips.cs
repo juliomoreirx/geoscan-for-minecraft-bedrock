@@ -35,7 +35,7 @@ partial class Radar {
   if(!UsingCompass||!compass.fresh||compass.dimension!=0)return null;
   return StepTowardDeath(rescuePath,pos,compass.point);
  }
- internal bool PriorityRoute(){return recovery.active||showTrail||route.Goal!=null;}
+ internal bool PriorityRoute(){return recovery.active||Returning||showTrail||route.Goal!=null;}
  FlightLog flight=new FlightLog();
  long lastReading;
  internal string FlightStatus="";
@@ -74,7 +74,8 @@ partial class Radar {
    else ShowDirection(hud,step!=null?"Via trilha":UsingCompass?"Morte":"Manual",Math.Sqrt(x*x+y*y+z*z),x,z,goal[1],N(player[2]),N(angle[1]));
    return true;
   }
-  int[] b=showTrail?trail.home:route.Goal;
+  if(showTrail){hud.Display("Histórico",trail.points.Count+" posições recentes",0);return true;}
+  int[] b=Returning?trail.home:route.Goal;
   if(b==null&&!Discreet){
    var v=View();var nearest=v.Aim;
    if(nearest==null){hud.Display(Veins?"Veios":"Radar",v.Empty,0);return true;}
@@ -85,7 +86,7 @@ partial class Radar {
   var p=data.Find(r=>r[0]=="player");var a=data.Find(r=>r[0]=="angles");
   if(p==null||a==null)return false;
   var dx=b[0]+.5-N(p[1]);var dy=b[1]-N(p[2]);var dz=b[2]+.5-N(p[3]);
-  string label=showTrail?"Base":route.Label;
+  string label=Returning?"Base":route.Label;
   if(label.Length>15)label=label.Substring(0,14)+"…";
   if(Trail.Block(p).SequenceEqual(b))hud.Display(label,"Você chegou",0);
   else ShowDirection(hud,label,Math.Sqrt(dx*dx+dy*dy+dz*dz),dx,dz,b[1],N(p[2]),N(a[1]));
@@ -105,7 +106,7 @@ partial class Radar {
    case "back":route.Back(db,Here());break;
    case "pin":route.Navigate(pin);break;
   }
-  showTrail=showSites=showDrops=recovery.active=manualView=false;
+  returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;
  }
 }
 partial class Unified {

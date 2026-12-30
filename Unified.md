@@ -1,4 +1,4 @@
-﻿# GeoScan 2.3 · Janela unificada
+﻿# GeoScan 2.3.1 · Janela unificada
 
 O instalador MSI adiciona o GeoScan ao menu Iniciar do usuário atual. Para remover o aplicativo, use Aplicativos instalados no Windows. Os perfis ficam em %LOCALAPPDATA% e são preservados.
 
@@ -19,7 +19,7 @@ Só aparecem entidades e blocos disponibilizados pelo jogo. Sem leitura confiáv
 
 ## Comandos e ajustes
 
-Com o GeoScan em foco, pressione **Ctrl + K** ou use **Menu**. Digite parte do nome do comando ou escolha **Agora**, **Buscar**, **Lugares** ou **Ajustes**. Em **Lugares**, use **Voltar à base e ver histórico** para consultar a rota. **Agora → Voltar aos minérios** fecha a navegação. **Ajustes → Editar atalhos** permite trocar as letras e conferir conflitos. **?** abre o guia de quatro passos.
+Com o GeoScan em foco, pressione **Ctrl + K** ou use **Menu**. Digite parte do nome do comando ou escolha **Agora**, **Buscar**, **Lugares** ou **Ajustes**. Em **Lugares**, use **Voltar à base** para ver a direção direta, a distância e o desnível de um único destino. **Parar retorno** sai da navegação e preserva a base. **Histórico da caminhada** mostra separadamente até cinco posições recentes. Essas posições não são lugares salvos. Para refazer as curvas de uma trilha gravada, escolha **Refazer trilha de volta**. **Agora → Voltar aos minérios** fecha a navegação. **Ajustes → Editar atalhos** permite trocar as letras e conferir conflitos. **Guia rápido** abre o guia de quatro passos.
 
 A seta na borda aponta para o alvo principal. Uma posição antiga na busca de animais não é uma detecção ao vivo.
 

@@ -38,7 +38,7 @@ sealed class Signal {
 sealed class Deck {
  public string Title,State,Empty,Extra="",Reason="";
  public double X,Y,Z,Yaw,Radius;
- public bool HasPlayer,North;
+ public bool HasPlayer,North,History,Arrived;
  public List<Signal> Rows=new List<Signal>(),Dots=new List<Signal>();
  public Signal Aim;
  public void Add(Signal s,bool row=true,bool dot=true){
@@ -110,7 +110,7 @@ partial class Radar {
  }
  internal string[] OreLabels {get{return labels;}}
  internal void ApplyOres(int mask){SelectOres(mask);SaveSelection();Normal();}
- internal void Normal(){if(route.Goal!=null)route.Stop();showTrail=showSites=showDrops=recovery.active=manualView=false;}
+ internal void Normal(){if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
  internal string BaseLabel {get{return trail.home==null?"Marcar base":"Limpar base";}}
  internal string AudioLabel {get{return pulse.Failed?"Erro no som do Warden · reconfigurar":pulse.Enabled?"Silenciar Warden":"Ativar som do Warden";}}
  internal bool HasManual {get{return recovery.target!=null;}}
@@ -119,7 +119,8 @@ partial class Radar {
    case "normal":Veins=false;Normal();break;
    case "history":Normal();showTrail=true;break;
    case "base":ToggleHomeNow();break;
-   case "home":Normal();showTrail=true;break;
+   case "home":Normal();returnHome=trail.home!=null;break;
+   case "endHome":returnHome=false;break;
    case "death":Normal();recovery.active=true;break;
    case "manual":Normal();manualView=recovery.active=true;break;
    case "mark":MarkRecovery();break;
@@ -182,13 +183,21 @@ partial class Radar {
    }
    if(UsingCompass?compass.failed:recovery.failed)v.Extra="Falha ao salvar em disco";
   }else{
-   if(route.Goal!=null&&!showTrail){
+   if(Returning){
+    v.Title="Voltar à base";
+    var h=v.Block(trail.home,"Base",trail.ReturnHint(here));
+    v.Add(h);v.Aim=h;
+    var horizontal=Math.Sqrt(Math.Pow(h.X-v.X,2)+Math.Pow(h.Z-v.Z,2));
+    v.Radius=Math.Max(40,Math.Ceiling(horizontal/20)*20);
+    v.Arrived=here.SequenceEqual(trail.home);
+    v.Extra=v.Arrived?"Você chegou à base":"Em linha reta · "+trail.ReturnHint(here);
+   }else if(route.Goal!=null&&!showTrail){
     v.Title=route.Cursor>=0?"Trilha de volta":"Lugar marcado";v.Aim=v.Block(route.Goal,route.Label);v.Add(v.Aim);
     for(int i=route.Cursor-1;i>=0&&i>=route.Cursor-6;i--)v.Add(v.Block(route.Path[i],"Passo "+(i+1),"","96B7C6"),true,true);
    }else if(showTrail){
-    v.Title="Histórico";v.Empty="Nenhum ponto registrado";
+    v.History=true;v.Title="Histórico";v.Empty=trail.points.Count==0?"Nenhum ponto registrado":"Última posição registrada";v.Extra="Últimas posições · até 5 pontos da caminhada";
     int i=0;foreach(var b in trail.points.AsEnumerable().Reverse()){
-     var s=v.Block(b,++i==1?"Agora":"Ponto "+i,"","59F3C5");s.Name=s.XYZ;v.Add(s);
+     var s=v.Block(b,++i==1?"Recente":"Ponto "+i,"","59F3C5");s.Note=s.XYZ;v.Add(s);
     }
    }else if(Discreet){
     v.Empty="Sem spoiler · navegação e alertas";
@@ -216,13 +225,13 @@ partial class Radar {
     if(oreLock.Waiting)v.Empty="Alvo sem sinal · reconferindo";
     else if(result.Count==0&&Nearest(data).Count>0)v.Empty="Sem sinal no filtro";
    }
-   if(trail.home!=null&&route.Goal==null){
+   if(!Returning&&!showTrail&&trail.home!=null&&route.Goal==null){
     var h=v.Block(trail.home,"Base",trail.ReturnHint(here));
-    v.Add(h,showTrail,true);if(showTrail)v.Aim=h;
+    v.Add(h,false,true);
     v.Extra=here.SequenceEqual(trail.home)?"Você chegou à base":"Base  ·  "+h.XYZ+"   ·   "+v.Turn(h)+"   ·   "+h.Distance.ToString("0.0")+" m";
    }
   }
-  if(!String.IsNullOrEmpty(route.Message))v.Extra=route.Message;
+  if(!Returning&&!showTrail&&!String.IsNullOrEmpty(route.Message))v.Extra=route.Message;
   if(recovery.active&&FlightStatus.StartsWith("Falha"))v.Extra=FlightStatus;
   if(threat!=null)v.Dots.Add(new Signal("Warden",v.X+threat.dx,v.Y+threat.dy,v.Z+threat.dz,"FF6B6B","⚠"));
   return v;

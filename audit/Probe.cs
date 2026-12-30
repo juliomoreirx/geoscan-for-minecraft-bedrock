@@ -39,7 +39,7 @@ partial class Unified {
  }
  internal static int Render(){
   var u=new Unified(Process.GetCurrentProcess());u.SetPrivacy(false);
-  if(!Match("Voltar à base e ver histórico","base voltar")||!Match("Caixa-preta · mortes e ameaças","ameacas"))return 11;
+  if(!Match("Voltar à base","base voltar")||!Match("Caixa-preta · mortes e ameaças","ameacas"))return 11;
   u.radar.Sample(Probe.Rows(Probe.Base+"|minecraft:diamond_ore,2,20,0,2,dy,0|warden,0,20,10"));
   u.Tick();
   if(!u.mines.Description.Contains("Diamante")||!u.mines.Description.Contains("Y 20")||!u.mines.Description.Contains("esquerda"))throw new Exception("incomplete accessible name");
@@ -69,6 +69,21 @@ partial class Unified {
    }
   }
   var h=new MicroHud();u.radar.ShowTarget(h);h.Snapshot("build/ui-hud.png");
+  u.ArrangeMode(1,1300);
+  Action<string> sample=p=>u.radar.Sample(Probe.Rows("player,"+p+"|angles,0,0|sections,30,decoded,10,confirmed,5|loot_ready"));
+  sample("85,119,12");u.radar.Command("base");
+  foreach(int y in new[]{-24,-22,-20,-19})sample("29,"+y+",10");
+  u.HomeAction();var home=u.radar.View();
+  if(home.Rows.Count!=1||home.Dots.Count!=1||home.Aim.Name!="Base"||home.Aim.Y!=119||home.Aim.Y-home.Y!=138||!u.mines.Description.Contains("138"))throw new Exception("base target");
+  RenderTest(home,"base231");u.radar.DrawRoute(h);h.Snapshot("build/base231-hud.png");
+  u.HomeAction();if(!u.radar.HasBase||u.radar.Returning)throw new Exception("stop return");
+  u.radar.Command("history");var history=u.radar.View();
+  if(!history.History||history.Rows.Count<3||history.Aim!=null||history.Rows.Any(x=>x.Name=="Base"))throw new Exception("history");
+  u.HomeAction();sample("85,119,12");u.Tick();
+  if(!u.radar.View().Arrived||!u.mines.Description.Contains("chegou"))throw new Exception("arrival");
+  u.radar.Sample(Probe.Rows(Probe.Base+"|warden,0,20,10"));u.Tick();
+  if(!u.warning.Text.StartsWith("WARDEN")||u.radar.View().Rows.Count!=1)throw new Exception("warden priority");
+  Console.WriteLine("PASS Y -19 to 119, one base, separate history, stop preserves base, accessible arrival, Warden");
   return 0;
  }
  static void TestFocus(Unified u){

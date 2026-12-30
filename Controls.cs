@@ -18,7 +18,7 @@ partial class Radar {
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.3 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.3.1 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+
@@ -154,7 +154,8 @@ partial class Unified {
   var entries=new List<Tuple<string,string,Action>>();
   Action<string,string,Action> add=(group,name,act)=>entries.Add(Tuple.Create(group,name,act));
   Action<string> go=cmd=>{if(cmd=="base"&&radar.BaseLabel=="Limpar base"&&MessageBox.Show(this,"Limpar a base do perfil atual?","GeoScan",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;radar.Command(cmd);if(left.Visibility!=Visibility.Visible)Select(1);};
-  add("Lugares","Voltar à base e ver histórico",HomeAction);
+  if(radar.HasBase)add("Lugares",radar.Returning?"Parar retorno à base":"Voltar à base",HomeAction);
+  add("Lugares","Histórico da caminhada",()=>{go("history");UseAnimals(false);});
   add("Lugares","Converter coordenadas · Nether e Superfície",Converter);
   add("Agora",radar.Discreet?"Desligar modo sem spoiler":"Ativar modo sem spoiler",TogglePrivacy);
   if(!radar.Discreet)add("Agora","Perfis de expedição",Expeditions);

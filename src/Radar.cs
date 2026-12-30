@@ -398,6 +398,8 @@ partial class Radar:Form {
 
  readonly Trail trail=new Trail();
  bool showTrail;
+ bool returnHome=false;
+ internal bool Returning {get{return returnHome&&trail.home!=null&&!showSites&&!showDrops&&!recovery.active;}}
  Form selector;
  internal int selected=(1<<10)-1;
  static string prefsDir {get{
@@ -426,7 +428,7 @@ partial class Radar:Form {
  }
  internal void SelectOres(int mask){
   if(mask<=0||mask>=(1<<keys.Length))throw new ArgumentOutOfRangeException("mask");
-  selected=mask;filter=-1;showTrail=false;Invalidate();
+  selected=mask;filter=-1;showTrail=returnHome=false;Invalidate();
  }
  void SaveSelection(){
   var list=new List<string>();
@@ -519,7 +521,7 @@ partial class Radar:Form {
  internal void NextFilter(){
   if(Discreet)return;
   do{filter=(filter+2)%(keys.Length+1)-1;}while(filter>=0&&!EnabledOre(filter));
-  showTrail=false;Invalidate();
+  showTrail=returnHome=false;Invalidate();
  }
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Box b);
@@ -560,7 +562,7 @@ partial class Radar:Form {
  ContextMenuStrip BuildMenu(){
   var menu=new ContextMenuStrip();
   var filterItem=new ToolStripMenuItem("Selecionar minérios ("+shortcuts.Hint('F')+")",null,(o,e)=>OpenSelector());
-  var trailItem=new ToolStripMenuItem("Histórico / Radar ("+shortcuts.Hint('H')+")",null,(o,e)=>{showSites=false;showDrops=false;recovery.active=false;showTrail=!showTrail;Invalidate();});
+  var trailItem=new ToolStripMenuItem("Histórico / Radar ("+shortcuts.Hint('H')+")",null,(o,e)=>{showSites=false;showDrops=false;recovery.active=false;returnHome=false;showTrail=!showTrail;Invalidate();});
   var homeItem=new ToolStripMenuItem("Marcar base ("+shortcuts.Hint('B')+")",null,(o,e)=>ToggleHomeNow());
   var focusItem=new ToolStripMenuItem("Alternar foco ("+shortcuts.Hint('M')+")",null,(o,e)=>NextFilter());
   var externalItem=new ToolStripMenuItem("Janela externa (fora do Minecraft)",null,(o,e)=>SetDetached(!detached));
@@ -649,6 +651,7 @@ partial class Radar:Form {
   trail.ToggleHome(age.ElapsedMilliseconds>1400?null:data.Find(v=>v[0]=="player"));
   try{if(places!=null)places.SaveHome(trail.home);}
   catch(Exception ex){trail.home=old;MessageBox.Show(ex.Message,"Falha ao salvar base");}
+  if(trail.home==null)returnHome=false;
   Invalidate();
  }
  protected override void WndProc(ref Message m){
@@ -662,7 +665,7 @@ partial class Radar:Form {
    else if(m.WParam.ToInt32()==7&&active)MarkRecovery();
    else if(m.WParam.ToInt32()==1)AskExit();
    else if(m.WParam.ToInt32()==2&&active){
-    showSites=false;showDrops=false;recovery.active=false;showTrail=!showTrail;Invalidate();
+    showSites=false;showDrops=false;recovery.active=false;returnHome=false;showTrail=!showTrail;Invalidate();
    }else if(m.WParam.ToInt32()==3&&active){
     ToggleHomeNow();
    }else if(m.WParam.ToInt32()==4&&active){
@@ -693,7 +696,7 @@ partial class Radar:Form {
   var player=data.Find(v=>v[0]=="player");
   trail.Record(player);
   bool died=ReadDeath(data.Find(v=>v[0]=="death"));
-  if(died){manualView=false;showSites=false;showDrops=false;recovery.active=true;}
+  if(died){returnHome=false;manualView=false;showSites=false;showDrops=false;recovery.active=true;}
   if(player!=null){var loc=Trail.Block(player);MoveRoute(loc,died);drops.Update(ready,loc,recovery.last);
    recovery.last=loc;}
   if(player!=null){

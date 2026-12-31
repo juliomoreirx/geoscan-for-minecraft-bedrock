@@ -110,7 +110,7 @@ partial class Radar {
  }
  internal string[] OreLabels {get{return labels;}}
  internal void ApplyOres(int mask){SelectOres(mask);SaveSelection();Normal();}
- internal void Normal(){selectedDeath=null;NewDeath=false;if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
+ internal void Normal(){CancelResume();selectedDeath=null;NewDeath=false;if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
  internal string BaseLabel {get{return trail.home==null?"Marcar base":"Limpar base";}}
  internal string AudioLabel {get{return pulse.Failed?"Erro no som do Warden · reconfigurar":pulse.Enabled?"Silenciar Warden":"Ativar som do Warden";}}
  internal bool HasManual {get{return recovery.target!=null;}}
@@ -129,7 +129,7 @@ partial class Radar {
    case "drops":Normal();showDrops=true;break;
    case "sound":ToggleSound();break;
    case "focus":Normal();NextFilter();break;
-   case "temp":SetWorld(null);break;
+   case "temp":CancelResume();SetWorld(null);manualSession=true;break;
   }
  }
  internal int Generation {get{return generation;}}
@@ -142,7 +142,7 @@ partial class Radar {
    new Places(prefsDir,name,dim).Import(legacy);return;
   }
   if(token!=generation||health.State!=Health.Live||!health.Fresh)throw new InvalidOperationException("Confirme o mundo novamente com leitura ao vivo.");
-  var next=new Places(prefsDir,name,0);next.Create();SetWorld(next);
+  var next=new Places(prefsDir,name,0);next.Create();SetWorld(next);manualSession=false;
  }
  internal Deck View(){
   if(health.Expire())ClearReading();
@@ -238,6 +238,10 @@ partial class Radar {
   if(!Returning&&!showTrail&&!recovery.active&&!String.IsNullOrEmpty(route.Message))v.Extra=route.Message;
   if(selectedDeath==null&&recovery.active&&FlightStatus.StartsWith("Falha"))v.Extra=FlightStatus;
   if(HistoryError!="")v.Extra="Histórico não salvo · "+HistoryError;
+  if(health.CoverageGap&&!Discreet&&!recovery.active&&!Returning&&!showTrail&&route.Goal==null){
+   v.Empty="Terreno ainda incompleto ao redor";v.Extra="Leitura parcial · pode haver blocos não vistos";
+  }
+  if(SuspendedWorld!=null)v.Extra="Mundo "+SuspendedWorld+" suspenso · confirme para retomar";
   if(threat!=null)v.Dots.Add(new Signal("Warden",v.X+threat.dx,v.Y+threat.dy,v.Z+threat.dz,"FF6B6B","⚠"));
   return v;
  }
@@ -255,7 +259,7 @@ partial class Fauna {
   FocusIndex=-1;
  }
  internal Deck View(){
-  if(health.Expire()){memory.Clear();sightings.Clear();frame="";}
+  if(health.Expire()){gate.Lost(sinceStart.ElapsedMilliseconds);frame="";}
   var v=new Deck{Title=FocusIndex<0?"Fauna":"Busca · "+names[FocusIndex],State=health.State,Radius=96,Reason=health.Detail,
    Empty=FocusIndex>=0?"Procurando "+names[FocusIndex]+"…":list.CheckedItems.Count==0?"Selecione as espécies":"Sem animais à vista"};
   if(frame==""||health.State!=Health.Live){animalLock.Reset();return v;}

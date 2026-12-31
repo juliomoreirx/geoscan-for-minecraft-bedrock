@@ -105,6 +105,11 @@ Index indexAnimals(bool fauna=true,bool radar=false) {
   Index result;
   visit([&](A base, char *b, size_t n) {
     for (size_t i = 0; i + sizeof(Actor) <= n; i += 8) {
+      // Terrain is collected on every index so chunks loaded later are scanned too.
+      A ptr[3];memcpy(ptr,b+i,24);
+      if(ptr[0] && ptr[1]-ptr[0]==2496 && ptr[2]>=ptr[1] && ptr[2]-ptr[1]<=2496){
+        int d[8];if(rd(base+i-456,d,32)&&bounds(d))result.terrain.push_back({base+i,ptr[0],d[0],d[2]});
+      }
 #ifdef GEOSCAN_ENGINE
       if(radar){
         auto &actor=*(localpose::Actor *)(b+i);
@@ -118,10 +123,6 @@ Index indexAnimals(bool fauna=true,bool radar=false) {
         continue;
       }
 #endif
-      A ptr[3];memcpy(ptr,b+i,24);
-      if(ptr[0] && ptr[1]-ptr[0]==2496 && ptr[2]>=ptr[1] && ptr[2]-ptr[1]<=2496){
-        int d[8];if(rd(base+i-456,d,32)&&bounds(d))result.terrain.push_back({base+i,ptr[0],d[0],d[2]});
-      }
       auto &a = *(Actor *)(b + i);
       if (candidate(a) && !species(a).empty())
         result.animals.insert(base + i);

@@ -2,9 +2,44 @@
 using System.IO;
 using System.Windows.Forms;
 
+// What a suspended world needs to continue where it stopped.
+partial class Stash {
+ internal Places World;
+ internal CompassPoint[] Deaths;
+ internal bool Recovering,Manual,Returning;
+ internal System.Collections.Generic.List<int[]> Points;
+}
 partial class Radar {
+ Stash stash;
+ partial void CaptureRoute(Stash s);
+ partial void RestoreRoute(Stash s);
+ internal string SuspendedWorld {get{return stash==null||places!=null?null:stash.World.Name;}}
+ // Continuity is unknown: stop writing to the profile until the player confirms it.
+ void Suspend(){
+  gate.Clear();
+  var keep=stash;
+  if(places!=null){
+   keep=new Stash{World=places,Deaths=deaths,Recovering=recovery.active,Manual=manualView,Returning=returnHome,
+    Points=new System.Collections.Generic.List<int[]>(trail.points)};
+   CaptureRoute(keep);
+  }
+  SetWorld(null);stash=keep;
+  if(AlertChanged!=null)AlertChanged();
+ }
+ internal void Discontinuity(){Suspend();}
+ internal void Resume(){
+  var s=stash;if(s==null)return;
+  if(health.State!=Health.Live||!health.Fresh)throw new InvalidOperationException("Aguarde a leitura ao vivo para retomar o mundo.");
+  SetWorld(s.World);
+  deaths=s.Deaths;compass=deaths[0];recovery.active=s.Recovering;manualView=s.Manual;returnHome=s.Returning;
+  trail.points.AddRange(s.Points);
+  RestoreRoute(s);
+  if(AlertChanged!=null)AlertChanged();
+ }
  partial void ChangeRoute();
  partial void StartHistory();
+ partial void Recognize(System.Collections.Generic.List<string[]> rows);
+ partial void ResetRecognition();
  partial void ClearDestination();
  partial void MoveRoute(int[] pos,bool death);
  Places places;
@@ -15,7 +50,8 @@ partial class Radar {
   var points=new CompassPoint[3];
   for(int i=0;i<3;i++)points[i]=new CompassPoint(world==null?null:world.InDimension(i).Death);
   var next=new Recovery(world==null?null:world.Manual);
-  ChangeRoute();
+  ChangeRoute();ResetRecognition();
+  stash=null;gate.Clear();
   places=world;deaths=points;compass=points[0];recovery=next;StartHistory();
   trail.home=home;trail.points.Clear();away=manualView=returnHome=showTrail=showDrops=showSites=false;
   drops=new Drops();arrival.Reset();chosen=null;generation++;Invalidate();
@@ -65,7 +101,11 @@ partial class Radar {
   item.DropDownItems.Add("Usar sessão temporária",null,(o,e)=>SetWorld(null));
   item.DropDownItems.Add("Importar morte antiga…",null,(o,e)=>ChooseWorld(true));
   menu.Items.Insert(0,item);
+  var resume=new ToolStripMenuItem();
+  resume.Click+=(o,e)=>{try{Resume();}catch(Exception ex){MessageBox.Show(ex.Message,"GeoScan · Perfil");}};
+  menu.Items.Insert(1,resume);
   menu.Opening+=(o,e)=>{
+   resume.Visible=SuspendedWorld!=null;resume.Text="Retomar mundo · "+SuspendedWorld;
    item.Text="Mundo · "+(places==null?"Temporário":places.Name);
    item.DropDownItems[0].Enabled=health.State==Health.Live;
    item.DropDownItems[2].Enabled=File.Exists(Path.Combine(prefsDir,"ultima-morte.csv"));

@@ -10,6 +10,7 @@ using Forms=System.Windows.Forms;
 using System.Windows.Threading;
 
 partial class Radar {
+ internal void SetTestTemporary(){SetWorld(null);}
  internal void BindTest(Places world){world.Create();SetWorld(world);}
 }
 partial class Unified {
@@ -88,7 +89,7 @@ partial class Unified {
   if(!u.warning.Text.StartsWith("WARDEN")||u.radar.View().Rows.Count!=1)throw new Exception("warden priority");
   Console.WriteLine("PASS Y -19 to 119, one base, separate history, stop preserves base, accessible arrival, Warden");
   var tmp=Path.GetFullPath("build/history-"+Guid.NewGuid().ToString("N"));
-  var lab=new Places(tmp,"Lab",0);var r=u.radar;r.BindTest(lab);
+  var lab=new Places(tmp,"Lab",0);var r=u.radar;r.recognitionRoot=tmp;r.BindTest(lab);
   Action<int> death=x=>{for(int j=0;j<2;j++)r.Sample(Probe.Rows(Probe.Base+"|death,"+x+",20,0,0"));};
   death(10);death(20);death(20);
   var log=r.Journal(false);var old=log.Load();
@@ -96,6 +97,15 @@ partial class Unified {
   int token=r.Generation;r.ChooseDeath(old.Last(),token,false);death(30);
   if(!r.NewDeath||r.View().Aim.X!=10.5||log.Load().Count!=3)throw new Exception("selection changed");
   RenderTest(r.View(),"death24");
+  r.Sample(new List<string[]>());
+  if(r.View().HasPlayer||r.Profile!="LAB"||r.View().Aim!=null)throw new Exception("stale while suspended");
+  death(30);
+  if(r.Profile!="LAB"||r.View().Aim==null||r.View().Aim.X!=10.5)throw new Exception("lost rescue on short gap");
+  r.Sample(new List<string[]>());r.Discontinuity();
+  if(r.Profile!="Temporário"||r.SuspendedWorld!="LAB"||r.selectedDeath!=null||r.View().Aim!=null)throw new Exception("resumed across changed world");
+  death(30);r.Resume();
+  if(r.View().Aim==null||r.View().Aim.X!=10.5)throw new Exception("reconfirmed profile");
+  Console.WriteLine("PASS interrupted rescue, no stale marker, matching signal resumes, changed world requires confirmation");
   r.BindTest(lab);death(30);
   if(r.Journal(false).Load().Count!=3)throw new Exception("reopen");
   log.Add(new[]{-2,-8,10},1700000000000L,"recovered");
@@ -141,6 +151,39 @@ partial class Unified {
    Console.WriteLine("PASS live compass matches newest, stable history, recovered target XYZ on isolated copy");
   }
   Console.WriteLine("PASS deaths, stable selection, reopen, recovered point, profile isolation");
+  var autoFolder=Path.Combine(tmp,"profiles");r.recognitionRoot=autoFolder;
+  var first=new Places(autoFolder,"ONE",0);var second=new Places(autoFolder,"TWO",0);
+  first.Create();second.Create();
+  var journal=new DeathLog(Path.GetDirectoryName(first.Home));
+  journal.Add(new[]{47,20,0},1750000000000L,"observed");
+  r.SetTestTemporary();death(47);
+  if(r.Profile!="ONE"||r.AutoReason==""||journal.Load().Count!=1)throw new Exception("auto compass");
+  death(48);
+  if(journal.Load().Count!=2||journal.Latest.At[0]!=48)throw new Exception("auto death");
+  r.SetTestTemporary();
+  new DeathLog(Path.GetDirectoryName(second.Home)).Add(new[]{48,20,0},1750000000000L,"observed");
+  death(48);if(r.Profile!="Temporário")throw new Exception("ambiguous");
+  r.BindTest(first);
+  var autoFrame=Probe.Base+String.Concat(Enumerable.Range(0,6).Select(i=>"|vein,1,"+(i*8)+",20,0,0,20,0,1"));
+  r.Sample(Probe.Rows(autoFrame));r.SetTestTemporary();
+  r.Sample(Probe.Rows(autoFrame));Thread.Sleep(530);r.Sample(Probe.Rows(autoFrame));
+  if(r.Profile!="ONE"||r.AutoReason!="terreno")throw new Exception("terrain");
+  r.Command("temp");r.Sample(Probe.Rows(autoFrame));Thread.Sleep(530);r.Sample(Probe.Rows(autoFrame));
+  if(r.Profile!="Temporário")throw new Exception("manual temporary");
+  Console.WriteLine("PASS auto profile, death after reconnect, ambiguous signal, terrain match, temporary override");
+  string records=Environment.GetEnvironmentVariable("GEOSCAN_AUTO_FIXTURE");
+  if(!String.IsNullOrEmpty(records)){
+   var mirror=new Places(autoFolder,"MIRROR",0);mirror.Create();
+   var file=Path.GetDirectoryName(mirror.Home);
+   File.Copy(records,Path.Combine(file,"mortes-v1.txt"));
+   var copy=new DeathLog(file);var snapshot=copy.Load();
+   r.Sample(new List<string[]>());r.manualSession=false;
+   for(int k=0;k<2;k++)r.Sample(Probe.Rows(Probe.Base+"|death,"+String.Join(",",snapshot.First().At)+",0"));
+   if(r.Profile!="MIRROR"||copy.Load().Count!=snapshot.Count)throw new Exception("fixture bind");
+   death(52);
+   if(copy.Load().Count!=snapshot.Count+1||!snapshot.All(item=>copy.Load().Any(row=>row.Encode()==item.Encode())))throw new Exception("fixture preservation");
+   Console.WriteLine("PASS isolated profile fixture, automatic lookup, no duplicate, new death, previous records preserved");
+  }
   return 0;
  }
  static void TestFocus(Unified u){

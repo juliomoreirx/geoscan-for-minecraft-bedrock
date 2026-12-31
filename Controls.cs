@@ -13,12 +13,12 @@ partial class Fauna {internal string Checkup(){return health.Summary();}}
 partial class Radar {
  internal string Checkup(){
   return health.Summary()+"\r\nWarden · "+(health.Fresh&&health.Monitored?"monitorado":"sem monitoramento")+
-   "\r\nSom · "+(pulse.Failed?"erro":pulse.Enabled?"ligado":"desligado")+"\r\nPerfil · "+(places==null?"temporário":"confirmado manualmente");
+   "\r\nSom · "+(pulse.Failed?"erro":pulse.Enabled?"ligado":"desligado")+"\r\nPerfil · "+(places==null?"temporário":AutoReason!=""?"inferido por "+AutoReason:"confirmado manualmente");
  }
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.4.1 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.5.0 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+
@@ -146,10 +146,14 @@ partial class Unified {
   w.ShowDialog();
  }
  void RemoveMark(string type,int generation,string point){
-  string question=type=="manual"?"Remover o ponto manual "+point+"?":"Remover a trilha de volta e parar sua gravação? O mapa de visitas será mantido.";
+  string question=type=="map"?"Apagar todo o mapa de trilhas deste perfil e dimensão?":type=="incidents"?"Apagar todos os registros da caixa-preta deste perfil?":type=="manual"?"Remover o ponto manual "+point+"?":"Remover a trilha de volta e parar sua gravação? O mapa de visitas será mantido.";
   if(MessageBox.Show(this,question,"Remover marcação · "+radar.Profile,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
   try{radar.RemoveMark(generation,type,point);Tick();}
   catch(Exception ex){MessageBox.Show(this,ex.Message,"Não foi possível remover");}
+ }
+ void ResumeWorld(){
+  try{radar.Resume();Tick();}
+  catch(Exception ex){MessageBox.Show(this,ex.Message,"GeoScan · Perfil");}
  }
  void Commands(string area=""){
   var panel=new StackPanel();var w=Dialog("Comandos e ajustes",panel,500);
@@ -188,7 +192,12 @@ partial class Unified {
    add("Lugares","Ver ponto manual",()=>go("manual"));
    add("Lugares","Remover ponto manual · "+location,()=>RemoveMark("manual",markToken,location));
   }
-  if(radar.Profile!="Temporário")add("Lugares","Remover trilha de volta",()=>RemoveMark("trail",markToken,""));
+  if(radar.Profile!="Temporário"){
+   add("Lugares","Remover trilha de volta",()=>RemoveMark("trail",markToken,""));
+   add("Lugares","Apagar mapa de trilhas",()=>RemoveMark("map",markToken,""));
+   add("Lugares","Apagar caixa-preta",()=>RemoveMark("incidents",markToken,""));
+  }
+  if(radar.SuspendedWorld!=null)add("Lugares","Retomar mundo · "+radar.SuspendedWorld,ResumeWorld);
   add("Lugares","Escolher mundo · "+radar.Profile,()=>ProfileDialog(false));
   add("Lugares","Iniciar sessão temporária",()=>go("temp"));
   add("Lugares","Importar morte antiga",()=>ProfileDialog(true));

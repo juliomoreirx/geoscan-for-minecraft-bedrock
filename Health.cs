@@ -7,11 +7,34 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
+// A short gap keeps the world profile; a long one suspends it.
+sealed class LossGate {
+ public const int GraceMs=4000;
+ long since=-1;
+ public void Lost(long now){if(since<0)since=now;}
+ public bool Expired(long now){return since>=0&&now-since>=GraceMs;}
+ public void Clear(){since=-1;}
+}
+// Fires once each time Warden monitoring stays down after having worked.
+sealed class LossWatch {
+ public const int DelayMs=1500;
+ bool armed;
+ long since=-1;
+ public bool Tick(bool monitored,long now){
+  if(monitored){armed=true;since=-1;return false;}
+  if(!armed)return false;
+  if(since<0)since=now;
+  if(now-since<DelayMs)return false;
+  armed=false;return true;
+ }
+}
+
 sealed class Health {
  public const int TimeoutMs=1400;
  public const string Waiting="Aguardando",Live="Ao vivo",Partial="Degradado",Lost="Sem leitura",Blocked="Incompatível";
  public string State=Waiting,Detail="Aguardando posição e terreno";
  public bool Monitored;
+ public bool CoverageGap;
  readonly Stopwatch since=Stopwatch.StartNew();
  public static readonly string Package=ReadProfile();
  static string ReadProfile(){
@@ -65,6 +88,7 @@ sealed class Health {
   if(String.IsNullOrEmpty(line)){Set(Lost,"Sem posição válida no mundo superior");return false;}
   if(!Session.Valid(line,radar)){Set(Lost,"Formato de leitura inválido");return false;}
   var rows=line.Split('|');
+  bool gap=false;
   int veins=0,focus=0;
   int players=0,angles=0,deaths=0,sections=0,validations=0;bool terrain=false,index=false,valid=true;
   for(int i=0;i<rows.Length;i++){
@@ -78,6 +102,11 @@ sealed class Health {
      valid&=++sections==1&&int.TryParse(v[1],out total)&&int.TryParse(v[3],out decoded)
         &&int.TryParse(v[5],out confirmed)&&decoded<=total;
      terrain=In(v[3],1,1000000);break;
+    }
+    case "coverage":{
+     int have,wanted;
+     valid&=v.Length==3&&int.TryParse(v[1],out have)&&int.TryParse(v[2],out wanted)&&have>=0&&have<=wanted;
+     if(valid)gap=int.Parse(v[1])<int.Parse(v[2]);break;
     }
     case "validation":valid&=++validations==1;break;
     case "death":
@@ -93,7 +122,7 @@ sealed class Health {
    }
   }
   if(!valid||(radar&&(players!=1||angles>1))){Set(Lost,"Amostra inválida ou contraditória");return false;}
-  queueMs=age;since.Restart();
+  queueMs=age;since.Restart();CoverageGap=gap;
   if(radar&&(!terrain||!index||angles==0))
    Set(Partial,!terrain?"Terreno não validado":!index?"Índice de entidades indisponível":"Orientação indisponível");
   else Set(Live,"Mundo superior");

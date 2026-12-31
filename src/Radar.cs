@@ -221,7 +221,9 @@ class WardenPulse : IDisposable {
   }
   w.Flush();wave.Position=0;return wave;
  }
- readonly Action play;
+ readonly Action play,lost;
+ MemoryStream lostWave;
+ System.Media.SoundPlayer lostTone;
  public bool Enabled=true,Failed;
  long previous=-1;
  public WardenPulse(string file,Action preview=null){
@@ -232,9 +234,30 @@ class WardenPulse : IDisposable {
     Enabled=value=="1";Failed=!Enabled&&value!="0";
    }
   }catch(IOException){Failed=true;Enabled=false;}catch(UnauthorizedAccessException){Failed=true;Enabled=false;}
-  if(preview!=null){play=preview;return;}
+  if(preview!=null){play=preview;lost=preview;return;}
   for(int i=0;i<3;i++){waves[i]=Tone(i);tones[i]=new System.Media.SoundPlayer(waves[i]);}
   play=()=>tones[channel].Play();
+  lostWave=LostWave();lostTone=new System.Media.SoundPlayer(lostWave);
+  lost=()=>lostTone.Play();
+ }
+ internal static MemoryStream LostWave(){
+  var wave=new MemoryStream();
+  const int rate=22050,count=13230;
+  var w=new BinaryWriter(wave);
+  w.Write(0x46464952);w.Write(36+count*2);w.Write(0x45564157);
+  w.Write(0x20746d66);w.Write(16);w.Write((short)1);w.Write((short)1);
+  w.Write(rate);w.Write(rate*2);w.Write((short)2);w.Write((short)16);
+  w.Write(0x61746164);w.Write(count*2);
+  for(int i=0;i<count;i++){
+   int half=count/2,at=i%half;
+   double env=Math.Min(1,Math.Min(at/200.0,(half-1-at)/900.0));
+   w.Write((short)(8000*env*Math.Sin(2*Math.PI*(i<half?440:294)*i/rate)));
+  }
+  w.Flush();wave.Position=0;return wave;
+ }
+ public void Lost(){
+  if(!Enabled)return;
+  try{lost();}catch(InvalidOperationException){Failed=true;Enabled=false;}
  }
  public static int Interval(double meters){
   return 200+(int)Math.Round(1300*Math.Min(32,Math.Max(0,meters))/32);
@@ -251,7 +274,7 @@ class WardenPulse : IDisposable {
   previous=now;channel=Stereo?Channel(angle):0;
   try{play();}catch(InvalidOperationException){Failed=true;Enabled=false;}
  }
- public void Dispose(){for(int i=0;i<3;i++){if(tones[i]!=null)tones[i].Dispose();if(waves[i]!=null)waves[i].Dispose();}}
+ public void Dispose(){for(int i=0;i<3;i++){if(tones[i]!=null)tones[i].Dispose();if(waves[i]!=null)waves[i].Dispose();}if(lostTone!=null)lostTone.Dispose();if(lostWave!=null)lostWave.Dispose();}
 }
 
 class Landmark {
@@ -272,9 +295,13 @@ class Landmark {
 partial class Radar:Form {
  readonly Health health=new Health();
  internal Action AlertChanged=null;
+ readonly LossGate gate=new LossGate();
+ readonly LossWatch watch=new LossWatch();
+ long threatSeen=-60000;
+ // Drops live readings only. The world profile survives short gaps.
  void ClearReading(){
-  if(data.Count>0||places!=null)SetWorld(null);
-  data.Clear();threat=null;warningLevel=0;IndexSites();chosen=null;recovery.last=null;compass.Update(null);Invalidate();
+  if(data.Count>0||places!=null)gate.Lost(soundClock.ElapsedMilliseconds);
+  data.Clear();threat=null;warningLevel=0;IndexSites();chosen=null;recovery.last=null;compass.Update(null);drops=new Drops();Invalidate();
   if(AlertChanged!=null)AlertChanged();
  }
 
@@ -342,9 +369,16 @@ partial class Radar:Form {
    ()=>tray.ShowBalloonTip(4000,title,message,icon));
   if(priority>=2){alerts.Dispatch(soundClock.ElapsedMilliseconds);nextNotice=soundClock.ElapsedMilliseconds+4500;}
  }
+ void SignalLost(){
+  pulse.Lost();
+  if(tray!=null)Notify("sinal",3,"Warden sem monitoramento",
+   soundClock.ElapsedMilliseconds-threatSeen<30000?"O sinal caiu com um Warden detectado há pouco. Ele pode continuar por perto.":"O silêncio agora não indica segurança.",ToolTipIcon.Warning);
+  if(AlertChanged!=null)AlertChanged();
+ }
  void UpdateWarden(){
   var prior=threat;
   threat=health.Monitored?WardenAlert.Find(data):null;
+  if(threat!=null)threatSeen=soundClock.ElapsedMilliseconds;
   if(threat!=null)threat.Follow(prior);
   if(threat==null){
    if(data.Exists(v=>v[0]=="loot_ready")&&lastWarning.ElapsedMilliseconds>10000)warningLevel=0;
@@ -680,11 +714,14 @@ partial class Radar:Form {
  internal void Sample(List<string[]> ready){
   var frame=String.Join("|",ready.ConvertAll(r=>String.Join(",",r)));
   if(!health.Accept(frame,true,engine==null?0:engine.QueueMs)){ClearReading();if(Session.Recording)Session.Record("");return;}
+  if(gate.Expired(soundClock.ElapsedMilliseconds))Suspend();
+  Recognize(ready);
   if(Discreet){
    ready=SafeRows(ready);
    frame=String.Join("|",ready.ConvertAll(r=>String.Join(",",r)));
   }
   if(Session.Recording)Session.Record(frame);
+  gate.Clear();
   bool hadThreat=threat!=null;
   data=ready;age.Restart();UpdateWarden();
   if(threat!=null||hadThreat){
@@ -724,7 +761,7 @@ partial class Radar:Form {
     var rows=new List<string[]>();
     if(line!="")foreach(string row in line.Split('|'))rows.Add(row.Split(','));
     Sample(rows);
-   });
+   },Discontinuity);
    return;
   }
   var worker=reader=new Process();
@@ -784,6 +821,8 @@ partial class Radar:Form {
   timer.Tick+=(o,e)=>{
    if(game.HasExited){health.Set(Health.Lost,"Minecraft fechado");ClearReading();Close();return;}
    if(health.Expire())ClearReading();
+   if(gate.Expired(soundClock.ElapsedMilliseconds))Suspend();
+   if(!Session.Replay&&watch.Tick(health.Monitored,soundClock.ElapsedMilliseconds))SignalLost();
    UpdateMicro();
    if(threat==null&&nextNotice<=soundClock.ElapsedMilliseconds&&alerts.Dispatch(soundClock.ElapsedMilliseconds))
     nextNotice=soundClock.ElapsedMilliseconds+4500;

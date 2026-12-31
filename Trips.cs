@@ -4,7 +4,24 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
 
+partial class Stash {
+ internal FlightLog Flight;
+ internal long LastReading;
+ internal System.Collections.Generic.List<Visit> Rescue;
+ internal Journey Route;
+ internal DeathEntry Selected;
+ internal bool Unassigned;
+}
 partial class Radar {
+ partial void CaptureRoute(Stash s){
+  s.Flight=flight;s.LastReading=lastReading;s.Rescue=rescuePath;s.Route=route.Snapshot();
+  s.Selected=selectedDeath;s.Unassigned=unassignedSelection;
+ }
+ partial void RestoreRoute(Stash s){
+  flight=s.Flight;lastReading=s.LastReading;rescuePath=s.Rescue;route.Restore(s.Route);
+  selectedDeath=s.Selected;unassignedSelection=s.Unassigned;
+  if(route.Recording||route.Cursor>=0)store=new RouteDb(places);
+ }
  readonly Journey route=new Journey();
  RouteDb store;
  internal bool HasBase {get{return trail.home!=null;}}
@@ -108,7 +125,11 @@ partial class Radar {
  internal string ManualLabel {get{return HasManual?"X "+recovery.target[0]+"   Y "+recovery.target[1]+"   Z "+recovery.target[2]:"";}}
  internal void RemoveMark(int token,string type,string expected){
   if(token!=generation||!health.Fresh||health.State!=Health.Live)throw new InvalidOperationException("Confirme o mundo e o sinal antes de remover.");
-  if(type=="trail"){
+  if(type=="map"){
+   Storage(token).ClearMap();
+  }else if(type=="incidents"){
+   Storage(token).ClearIncidents();
+  }else if(type=="trail"){
    Storage(token).ClearSteps();
    if(route.Recording||route.Cursor>=0)route.Stop();
   }else if(type=="manual"&&HasManual&&ManualLabel==expected){

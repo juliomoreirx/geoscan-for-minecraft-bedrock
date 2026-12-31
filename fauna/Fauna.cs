@@ -213,7 +213,8 @@ partial class Fauna : Form {
     Controls.Add(search);
     var timer = new Timer { Interval = 160 };
     timer.Tick += (s, e) => {
-      if (!Session.Replay&&health.Expire()){memory.Clear();sightings.Clear();frame="";Invalidate();}
+      if (!Session.Replay&&health.Expire()){gate.Lost(sinceStart.ElapsedMilliseconds);frame="";Invalidate();}
+      if(gate.Expired(sinceStart.ElapsedMilliseconds))Forget();
       if ((DateTime.UtcNow - last).TotalSeconds > 2)
         Invalidate();
     };
@@ -233,10 +234,15 @@ partial class Fauna : Form {
       list.SetItemChecked(i, value);
   }
   partial void ForgetAnimal();
+  readonly LossGate gate=new LossGate();
+  readonly Stopwatch sinceStart=Stopwatch.StartNew();
+  void Forget(){gate.Clear();ForgetAnimal();memory.Clear();sightings.Clear();frame="";}
   void Receive(string line){
     if(line==null)health.Set(Health.Lost,"Leitor encerrado");
     else if(!health.Accept(line,false,engine==null?0:engine.QueueMs)){frame="";line="";}
-    if(String.IsNullOrEmpty(line)){ForgetAnimal();memory.Clear();sightings.Clear();}
+    if(gate.Expired(sinceStart.ElapsedMilliseconds))Forget();
+    if(String.IsNullOrEmpty(line)){ForgetAnimal();gate.Lost(sinceStart.ElapsedMilliseconds);}
+    else gate.Clear();
     if(line!=null&&Session.Recording)Session.Record(line);
           if (line == null) {
             frame = "";
@@ -256,7 +262,7 @@ partial class Fauna : Form {
       return;
     }
     if(!health.Check(game)){Invalidate();return;}
-    if(EngineClient.Enabled){engine=new EngineClient(game,this,"fauna",Receive);return;}
+    if(EngineClient.Enabled){engine=new EngineClient(game,this,"fauna",Receive,Forget);return;}
     reader =
         new Process { StartInfo = new ProcessStartInfo(
                           Path.Combine(Application.StartupPath, "animals.exe"),

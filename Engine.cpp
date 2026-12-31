@@ -2,6 +2,24 @@
 #include "src/acquisition/locator.cpp"
 #include "fauna/animals.cpp"
 #include "src/acquisition/veins.h"
+#include "src/acquisition/continuity.h"
+
+// The background index sees every loaded column. discover() runs only rarely.
+void adoptTerrain(const std::vector<Chunk>& found){
+ if(found.empty())return;
+ std::map<A,Chunk> unique;
+ for(auto& c:found)unique[c.header]=c;
+ chunks.clear();
+ for(auto& item:unique)chunks.push_back(item.second);
+}
+void reportCoverage(Pos pos){
+ std::set<std::pair<int,int>> present;
+ for(auto& s:nearby(pos,48))present.insert({s.origin[0],s.origin[2]});
+ auto wanted=columnsWithin(pos[0]*.01,pos[2]*.01,40);
+ int have=0;
+ for(auto& column:wanted)have+=int(present.count(column));
+ reportf("coverage,%d,%d\n",have,int(wanted.size()));
+}
 
 // One local subscriber per module. A slow consumer never blocks the other.
 struct Channel {
@@ -72,7 +90,7 @@ int main(int argc,char **argv){
  // Remember positions only. A position must still exist in the current confirmed scan.
  std::set<Pos> recent;
  std::string terrain;
- ULONGLONG epoch=1,jobEpoch=0;
+ ULONGLONG epoch=GetTickCount64(),jobEpoch=0;
  std::set<A> lastSections;
  bool haveYaw=false;float priorYaw=0;
  while(true){
@@ -86,7 +104,8 @@ int main(int argc,char **argv){
   }
   idle=start;
   if(plan!=mode){
-   ++epoch;lastSections.clear();recent.clear();
+   // A module subscribing again is not a world change.
+   recent.clear();
    if((plan&1)&&!(mode&1)){discover();previous.clear();terrain.clear();}
    mode=plan;next=indexed=0;idx={};tags.clear();misses=0;
   }
@@ -94,6 +113,7 @@ int main(int argc,char **argv){
   if(pending.valid()&&pending.wait_for(std::chrono::seconds(0))==std::future_status::ready){
    auto ready=pending.get();
    if(jobMode==plan&&jobEpoch==epoch){
+    if(radar.active)adoptTerrain(ready.terrain);
     idx=std::move(ready);indexed=now;next=now+(radar.active?1100:4000);
     std::erase_if(tags,[&](auto &pair){return !idx.animals.count(pair.first);});
    }
@@ -130,17 +150,19 @@ int main(int argc,char **argv){
   }
   // No shared validated section means continuity is unknown, never a world ID.
   if(!ok||!camera||pos[1]<-6400||pos[1]>=32000)sections.clear();
-  if(!lastSections.empty()&&std::none_of(sections.begin(),sections.end(),[&](A a){return lastSections.count(a);})){
+  if(worldChanged(lastSections,sections)){
    ++epoch;recent.clear();terrain.clear();previous.clear();tags.clear();idx={};indexed=next=0;
   }
-  lastSections=std::move(sections);
+  // Keep the last confirmed set through failed reads.
+  if(!sections.empty())lastSections=std::move(sections);
   radar.epoch=fauna.epoch=epoch;
   radar.sampled=fauna.sampled=fauna.validated=now;
   radar.indexTime=fauna.indexTime=indexed;
   haveYaw=camera&&ok;priorYaw=yaw;
   if(!ok||pos[1]<-6400||pos[1]>=32000){
    radar.send("");fauna.send("");terrain.clear();previous.clear();
-   if(++misses>=12){if(radar.active)discover();next=0;misses=0;}
+   if(!misses){recent.clear();tags.clear();}
+   if(++misses>=5){if(radar.active)discover();next=0;misses=0;}
   }else{
    misses=0;
    if(radar.active){
@@ -152,7 +174,7 @@ int main(int argc,char **argv){
     if(terrain.empty()||abs(pos[0]-cached[0])>800||abs(pos[2]-cached[2])>800||now-terrainAt>=400){
      auto urgent=std::move(output);output.clear();
      blocks=scan(pos,160);
-     veins::report(blocks,pos);terrain=std::move(output);output=std::move(urgent);
+     veins::report(blocks,pos);reportCoverage(pos);terrain=std::move(output);output=std::move(urgent);
      terrainAt=now;cached=pos;
     }
     urgent::collect(idx.items);

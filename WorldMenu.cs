@@ -50,7 +50,7 @@ partial class Radar {
     import?"Importar cópia":"Ativar perfil",
     places==null?"":places.Name,
     Places.List(prefsDir),
-    (name,win,setErr)=>{
+    (name,win)=>{
      var selected=new Places(prefsDir,name,dim);
      if(import){
       selected.Import(legacy);

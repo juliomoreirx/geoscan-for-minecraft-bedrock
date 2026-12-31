@@ -306,16 +306,16 @@ partial class Unified : Window {
   radar.RouteHud=radar.DrawRoute;
   radar.UiFilters=()=>Dispatcher.BeginInvoke(new Action(()=>{
    if(ending||confirmingExit||!IsLoaded)return;
-   if(activeFilters!=null){WpfDialogs.ActivateWindow(activeFilters);return;}
    var modal=ActiveDialog();
    if(modal!=null){WpfDialogs.ActivateWindow(modal);return;}
+   if(activeFilters!=null&&activeFilters.IsVisible){WpfDialogs.ActivateWindow(activeFilters);return;}
    Filters(false);
   }));
   radar.UiCommands=()=>Dispatcher.BeginInvoke(new Action(()=>{
    if(ending||confirmingExit||!IsLoaded)return;
-   if(activeCommands!=null){WpfDialogs.ActivateWindow(activeCommands);return;}
    var modal=ActiveDialog();
    if(modal!=null){WpfDialogs.ActivateWindow(modal);return;}
+   if(activeCommands!=null&&activeCommands.IsVisible){WpfDialogs.ActivateWindow(activeCommands);return;}
    Commands();
   }));
   radar.UiExit=()=>Dispatcher.BeginInvoke(new Action(RequestExit));
@@ -359,7 +359,11 @@ partial class Unified : Window {
    }));
   };
   Content=shell;zoom=ReadZoom();UseAnimals(false);Select(WorkWidth()<982*zoom/100.0?1:0);Tick();
-  Loaded+=(o,e)=>{Select(panelMode);if(OptedIn("voz"))StartVoice();radar.StartPanel();fauna.StartPanel();RestoreLayout();timer.Start();
+  Loaded+=(o,e)=>{Select(panelMode);
+#if GEOSCAN_VERIFY
+   if(WpfDialogs.DialogTestMode)return;
+#endif
+   if(OptedIn("voz"))StartVoice();radar.StartPanel();fauna.StartPanel();RestoreLayout();timer.Start();
    if(!File.Exists(Preference("inicio-v1")))Dispatcher.BeginInvoke(new Action(Guide));
 #if PREVIEW
    radar.SwitchHud();
@@ -369,7 +373,13 @@ partial class Unified : Window {
   radar.FormClosed+=(o,e)=>{if(!ending){ending=true;Dispatcher.BeginInvoke(new Action(()=>{WpfDialogs.CloseOwned(this);if(IsLoaded)Close();}));}};
   Closing+=(o,e)=>{
    if(!ending&&!ConfirmExit(this)){e.Cancel=true;return;}
-   StopVoice();SaveLayout();ending=true;timer.Stop();if(!radar.IsDisposed)radar.Close();fauna.Close();
+   StopVoice();
+#if GEOSCAN_VERIFY
+   if(!WpfDialogs.DialogTestMode)SaveLayout();
+#else
+   SaveLayout();
+#endif
+   ending=true;timer.Stop();if(!radar.IsDisposed)radar.Close();fauna.Close();
   };
  }
  [STAThread]static void Main(){

@@ -18,7 +18,11 @@ static class WpfDialogs {
  static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
 
  static readonly Dictionary<string, Brush> cache = new Dictionary<string, Brush>();
+#if GEOSCAN_VERIFY
+ internal static bool DialogTestMode;
  internal static Action<Window> OnDialogOpened;
+ internal static Window LastActivated;
+#endif
 
  internal static Brush Ink(string hex) {
   if (SystemParameters.HighContrast) {
@@ -103,15 +107,15 @@ static class WpfDialogs {
 
  internal static Window DeepestOwned(Window root) {
   if (root == null) return null;
-  Window active = null;
+  Window best = null;
   foreach (Window child in root.OwnedWindows) {
-   if (!child.IsLoaded) continue;
+   if (!child.IsLoaded || !child.IsVisible) continue;
    var deeper = DeepestOwned(child);
-   if (deeper != null) return deeper;
-   if (child.IsActive) active = child;
-   else if (active == null) active = child;
+   var candidate = deeper ?? child;
+   if (candidate.IsActive) return candidate;
+   if (best == null || deeper != null) best = candidate;
   }
-  return active;
+  return best;
  }
 
  internal static void CloseOwned(Window root) {
@@ -125,6 +129,9 @@ static class WpfDialogs {
  internal static void ActivateWindow(Window w) {
   if (w == null) return;
   if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+#if GEOSCAN_VERIFY
+  LastActivated = w;
+#endif
   w.Activate();
  }
 
@@ -198,6 +205,7 @@ static class WpfDialogs {
     w.Close();
    }
   };
+#if GEOSCAN_VERIFY
   w.Loaded += delegate {
    var hook = OnDialogOpened;
    if (hook != null) {
@@ -207,6 +215,7 @@ static class WpfDialogs {
     }), DispatcherPriority.Input);
    }
   };
+#endif
   return w;
  }
 
@@ -272,7 +281,7 @@ static class WpfDialogs {
   string heading,
   string[] labels,
   Func<int, bool> isChecked,
-  Action<bool[], Window, Action<string>> onApply,
+  Action<bool[], Window> onApply,
   bool requireOne,
   string[] dotColors = null,
   bool showCount = false,
@@ -364,7 +373,7 @@ static class WpfDialogs {
     return;
    }
    try {
-    onApply(values, w, err => { message.Foreground = Warn; message.Text = err; });
+    onApply(values, w);
    } catch (Exception ex) {
     message.Foreground = Warn;
     message.Text = ex.Message;
@@ -421,7 +430,7 @@ static class WpfDialogs {
   string acceptText,
   string initialName,
   string[] worlds,
-  Action<string, Window, Action<string>> onAccept,
+  Action<string, Window> onAccept,
   Window wpfOwner = null,
   IntPtr win32Owner = default(IntPtr),
   int zoom = 100,
@@ -459,7 +468,7 @@ static class WpfDialogs {
   cancel.IsCancel = true;
   var save = ActionButton(acceptText, () => {
    try {
-    onAccept(input.Text, w, msg => { err.Text = msg; });
+    onAccept(input.Text, w);
    } catch (Exception ex) {
     err.Text = ex.Message;
    }

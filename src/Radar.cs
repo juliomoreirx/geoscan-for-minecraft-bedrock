@@ -289,7 +289,7 @@ partial class Radar:Form {
   var w=selector=WpfDialogs.CreateFilterWindow(
    "GeoScan | Minérios","Minérios no radar",
    labels,EnabledOre,
-   (values,win,setErr)=>{
+   (values,win)=>{
     int mask=0;for(int i=0;i<values.Length;i++)if(values[i])mask|=1<<i;
     if(mask==0)return;
     SelectOres(mask);SaveSelection(win);win.Close();
@@ -430,10 +430,17 @@ partial class Radar:Form {
  }
  protected override void OnHandleCreated(EventArgs e){
   base.OnHandleCreated(e);
+#if GEOSCAN_VERIFY
+  if(WpfDialogs.DialogTestMode)return;
+#endif
   RegisterHotKeys();
  }
  protected override void OnHandleDestroyed(EventArgs e){
+#if GEOSCAN_VERIFY
+  if(!WpfDialogs.DialogTestMode)UnregisterHotKeys();
+#else
   UnregisterHotKeys();
+#endif
   base.OnHandleDestroyed(e);
  }
  void ToggleHomeNow(){
@@ -566,6 +573,9 @@ partial class Radar:Form {
    if(dragging&&e.Button==MouseButtons.Left){dragging=false;Cursor=Cursors.Default;SavePosition();}
   };
   Shown+=(o,e)=>{
+#if GEOSCAN_VERIFY
+   if(WpfDialogs.DialogTestMode)return;
+#endif
    if(Session.Replay){
     Session.Play(this,line=>{var rows=new List<string[]>();if(line.Length>0)foreach(var r in line.Split('|'))rows.Add(r.Split(','));Sample(rows);});
     return;
@@ -595,7 +605,13 @@ partial class Radar:Form {
    }
    Place();if(age.ElapsedMilliseconds>1400&&data.Count!=0){health.Set(Health.Lost,"Amostra expirada");ClearReading();}
   };
-  FormClosing+=(o,e)=>{ChangeRoute();closing=true;timer.Stop();SavePosition();if(selector!=null)selector.Close();if(Environment.GetEnvironmentVariable("GEOSCAN_TEST")=="1")File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"paint.txt"),"visible="+painted+" live="+signals+" pos="+Location);StopReader();};
+  FormClosing+=(o,e)=>{ChangeRoute();closing=true;timer.Stop();
+#if GEOSCAN_VERIFY
+   if(!WpfDialogs.DialogTestMode)SavePosition();
+#else
+   SavePosition();
+#endif
+   if(selector!=null)selector.Close();if(Environment.GetEnvironmentVariable("GEOSCAN_TEST")=="1")File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"paint.txt"),"visible="+painted+" live="+signals+" pos="+Location);StopReader();};
  }
  static bool IsVisibleOnAnyScreen(Rectangle rect){
   foreach(var s in Screen.AllScreens){

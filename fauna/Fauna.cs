@@ -171,6 +171,9 @@ partial class Fauna : Form {
         Invalidate();
     };
     Shown += (s, e) => {
+#if GEOSCAN_VERIFY
+      if(WpfDialogs.DialogTestMode)return;
+#endif
       timer.Start();
       if(Session.Replay)Session.Play(this,Receive);else StartReader();
     };

@@ -57,7 +57,7 @@ partial class Unified {
    "GeoScan   /   "+name,name,
    animal?fauna.Species:radar.OreLabels,
    i=>animal?fauna.Checked(i):(radar.selected&(1<<i))!=0,
-   (values,win,setErr)=>{
+   (values,win)=>{
     if(animal)fauna.ApplySpecies(values);
     else radar.ApplyOres(values.Select((value,i)=>value?1<<i:0).Sum(),win);
     UseAnimals(animal);win.Close();
@@ -93,7 +93,7 @@ partial class Unified {
    import?"Importar":"Ativar perfil",
    "",
    radar.Worlds,
-   (world,win,setErr)=>{radar.Bind(world,token,import);win.Close();},
+   (world,win)=>{radar.Bind(world,token,import);win.Close();},
    wpfOwner:ActiveOwner(),
    zoom:zoom);
   w.ShowDialog();

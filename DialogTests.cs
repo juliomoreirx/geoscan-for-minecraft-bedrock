@@ -142,6 +142,9 @@ static class DialogTests {
    Pump(40);
 
    // Discreet mode must block selector
+   Assert(GetMember(radar, "tray") == null, "DialogTestMode must not create tray icon");
+   Assert(GetMember(radar, "engine") == null && GetMember(radar, "reader") == null, "DialogTestMode must not start reader");
+   Assert(!((Forms.Timer)GetMember(radar, "timer")).Enabled, "DialogTestMode must not start Radar timer");
    radar.Privacy(true);
    InvokeMethod(radar, "OpenSelector");
    Assert(GetMember(radar, "selector") == null, "Discreet must block OpenSelector");
@@ -227,6 +230,7 @@ static class DialogTests {
    Assert(WaitUntil(() => fourth != null && fourth.IsVisible), "Fourth selector did not open");
    radar.Close();
    Assert(WaitUntil(() => !fourth.IsVisible && GetMember(radar, "selector") == null), "Closing Radar must close modeless selector");
+   Assert(!File.Exists(Path.Combine(prefsDir, "posicao.txt")), "DialogTestMode must not persist Radar position");
   }
   WpfDialogs.OnDialogOpened = null;
   Console.WriteLine("PASS standalone WPF modeless ore selector lifecycle, singleton, Esc, mask, persistence failure and close");
@@ -325,18 +329,29 @@ static class DialogTests {
  static void TestUnifiedExitNoticesAndModalFlow() {
   var prefsDir = Path.Combine(Session.DataRoot, "GeoScan");
   Directory.CreateDirectory(prefsDir);
-  // Suppress first-run Guide popup during isolated Unified test
-  File.WriteAllText(Path.Combine(prefsDir, "inicio-v1.txt"), "ok");
 
   var u = (Unified)Activator.CreateInstance(typeof(Unified), Flags, null, new object[] { Process.GetCurrentProcess() }, null);
   var radar = (Radar)GetMember(u, "radar");
+  var fauna = (Fauna)GetMember(u, "fauna");
   try {
    u.Show();
    Assert(WaitUntil(() => u.IsLoaded), "Unified window did not load");
    Pump(60);
+   Assert(GetMember(radar, "tray") == null, "Unified DialogTestMode must not create tray");
+   Assert(GetMember(radar, "engine") == null && GetMember(radar, "reader") == null, "Unified DialogTestMode must not start Radar reader");
+   Assert(GetMember(fauna, "engine") == null && GetMember(fauna, "reader") == null, "Unified DialogTestMode must not start Fauna reader");
+   Assert(!((DispatcherTimer)GetMember(u, "timer")).IsEnabled, "Unified DialogTestMode must not start Unified timer");
+   Assert(GetMember(u, "speaker") == null, "Unified DialogTestMode must not start voice");
+   Assert(((Health)GetMember(radar, "health")).State == Health.Waiting, "Unified DialogTestMode must not query Minecraft package");
+
+   // Invisible owned window must be ignored by DeepestOwned
+   var hiddenOwned = new Window { Owner = u, Width = 80, Height = 60, ShowInTaskbar = false, ShowActivated = false };
+   hiddenOwned.Show();
+   hiddenOwned.Hide();
+   Assert(WpfDialogs.DeepestOwned(u) == null, "DeepestOwned must ignore invisible owned windows");
+   hiddenOwned.Close();
 
    // 1) Base persistence failure rollback + WPF notice owned by Unified
-   ((Health)GetMember(radar, "health")).State = Health.Waiting;
    radar.Sample(ParseRows(LiveFrame));
    var world = new Places(prefsDir, "BaseRollback", 0);
    world.Create();
@@ -356,28 +371,47 @@ static class DialogTests {
    Assert(ReferenceEquals(baseNoticeOwner, u), "Base failure notice must be owned by Unified");
    Assert(!radar.HasBase, "Base must roll back when SaveHome fails");
 
-   // 1b) Unified Filters persistence failure preserves in-memory mask and shows notice owned by Filters dialog; UiFilters while open does not stack
+   // 1b) Unified Filters persistence failure preserves in-memory mask, notice owned by Filters;
+   // UiFilters/UiCommands while child Notice is open over Filters must activate the child Notice, not disabled Filters
    var orePrefs = Path.Combine(prefsDir, "minerios.txt.v1");
    if (!File.Exists(orePrefs)) File.WriteAllText(orePrefs, "");
    Window unifiedFilterWin = null;
+   Window unifiedOreNoticeWin = null;
    Window unifiedOreNoticeOwner = null;
    string unifiedOreNoticeText = null;
    int unifiedFilterOpens = 0;
+   int commandsOpensDuringFilter = 0;
    WpfDialogs.OnDialogOpened = w => {
     if (w.Title.Contains("Filtrar minérios")) {
      unifiedFilterOpens++;
      unifiedFilterWin = w;
-     // Repeated UiFilters while already open must not stack another dialog
+     // Repeated UiFilters while already open activates existing Filters and does not stack
+     WpfDialogs.LastActivated = null;
      radar.UiFilters();
      Pump(25);
      Assert(unifiedFilterOpens == 1, "Repeated UiFilters must not stack Filters modal");
+     Assert(ReferenceEquals(WpfDialogs.LastActivated, unifiedFilterWin), "UiFilters must activate open Filters singleton");
      ClickButton(FindButton(w, "Limpar"));
      var boxes = FindAll<CheckBox>(w).ToList();
      boxes[0].IsChecked = true; // Diamond => mask 1
      ClickButton(FindButton(w, "Aplicar"));
+    } else if (w.Title.Contains("Comandos")) {
+     commandsOpensDuringFilter++;
+     w.Close();
     } else if (w.Title == "GeoScan") {
+     unifiedOreNoticeWin = w;
      unifiedOreNoticeOwner = w.Owner;
      unifiedOreNoticeText = string.Join(" ", FindAll<TextBlock>(w).Select(t => t.Text));
+     // While child Notice is on top of Filters, tray/shortcut hooks must prioritize deepest visible child modal
+     WpfDialogs.LastActivated = null;
+     radar.UiFilters();
+     Pump(25);
+     Assert(ReferenceEquals(WpfDialogs.LastActivated, w), "UiFilters over child modal must activate child modal, not disabled Filters");
+     WpfDialogs.LastActivated = null;
+     radar.UiCommands();
+     Pump(25);
+     Assert(ReferenceEquals(WpfDialogs.LastActivated, w), "UiCommands over child modal must activate child modal, not open Commands");
+     Assert(commandsOpensDuringFilter == 0, "UiCommands must not open Commands while child modal is active");
      ClickButton(FindButton(w, "OK"));
     }
    };
@@ -388,6 +422,38 @@ static class DialogTests {
    Assert(radar.selected == 1, "Unified in-memory ore mask must stay applied after persistence failure");
    Assert(unifiedOreNoticeText != null && unifiedOreNoticeText.Contains("Filtro aplicado só nesta sessão."), "Expected Unified ore persistence failure notice");
    Assert(ReferenceEquals(unifiedOreNoticeOwner, unifiedFilterWin), "Unified ore persistence notice must be owned by Filters dialog");
+   Assert(unifiedOreNoticeWin != null, "Unified ore persistence notice did not open");
+
+   // 1c) Commands with child modal on top: UiCommands and UiFilters hooks must activate child modal, not disabled Commands
+   Window commandsWin = null;
+   Window childOverCommands = null;
+   int commandsOpens = 0;
+   int filtersOpensOverCommands = 0;
+   WpfDialogs.OnDialogOpened = w => {
+    if (w.Title.Contains("Comandos e ajustes")) {
+     commandsOpens++;
+     commandsWin = w;
+     WpfDialogs.Notice("Modal filho sobre comandos", "Filho", wpfOwner: w);
+     SendEscape(w);
+    } else if (w.Title == "Filho") {
+     childOverCommands = w;
+     WpfDialogs.LastActivated = null;
+     radar.UiCommands();
+     Pump(25);
+     Assert(ReferenceEquals(WpfDialogs.LastActivated, w), "UiCommands with child modal must activate child modal, not disabled Commands");
+     WpfDialogs.LastActivated = null;
+     radar.UiFilters();
+     Pump(25);
+     Assert(ReferenceEquals(WpfDialogs.LastActivated, w), "UiFilters with child modal over Commands must activate child modal");
+     Assert(commandsOpens == 1 && filtersOpensOverCommands == 0, "Hooks must not stack Commands or Filters while child modal is open");
+     ClickButton(FindButton(w, "OK"));
+    } else if (w.Title.Contains("Filtrar minérios")) {
+     filtersOpensOverCommands++;
+     w.Close();
+    }
+   };
+   InvokeMethod(u, "Commands", "");
+   Assert(commandsWin != null && childOverCommands != null, "Commands + child modal flow did not run");
 
    // 2) Global AskExit via radar.UiExit: default Não + repeated calls while open do not stack
    int confirmCalls = 0;
@@ -474,8 +540,9 @@ static class DialogTests {
    }
   }
 
+  Assert(!File.Exists(Path.Combine(prefsDir, "janela", "ultimo.txt")), "DialogTestMode must not persist Unified layout");
   WpfDialogs.OnDialogOpened = null;
-  Console.WriteLine("PASS Unified base rollback, single exit confirmation, repeated AskExit guard and modal-over-modal exit");
+  Console.WriteLine("PASS Unified base rollback, modal priority hooks, single exit confirmation, repeated AskExit guard and modal-over-modal exit");
  }
 
  static void TestSessionErrorNotice() {
@@ -507,6 +574,7 @@ static class DialogTests {
    var handle = f.Handle;
    f.Show();
    Pump(30);
+   Assert(GetMember(f, "engine") == null && GetMember(f, "reader") == null, "Fauna DialogTestMode must not start reader");
    var filterBtn = f.Controls.OfType<Forms.Button>().FirstOrDefault(b => b.Text == "Espécies");
    Assert(filterBtn != null, "Fauna Espécies button not found");
    filterBtn.PerformClick(); // opens inline species list; button text becomes "Aplicar"
@@ -522,6 +590,7 @@ static class DialogTests {
 
  internal static void Run() {
   Assert(Session.Portable, "DialogTests must run in isolated portable mode");
+  WpfDialogs.DialogTestMode = true;
   try {
    TestConfirmDefaultAndButtons();
    TestStandaloneOreSelectorLifecycle();
@@ -531,7 +600,9 @@ static class DialogTests {
    TestSessionErrorNotice();
    Console.WriteLine("PASS all WPF dialog STA regression tests");
   } finally {
+   WpfDialogs.DialogTestMode = false;
    WpfDialogs.OnDialogOpened = null;
+   WpfDialogs.LastActivated = null;
   }
  }
 }

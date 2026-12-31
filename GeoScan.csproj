@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>CA1416</NoWarn>
+    <ApplicationIcon>src\GeoScan.ico</ApplicationIcon>
+    <ApplicationManifest>GeoScan.manifest</ApplicationManifest>
+    <StartupObject>Unified</StartupObject>
+    <AssemblyName Condition="'$(GeoScanPreview)'!='true'">GeoScan</AssemblyName>
+    <AssemblyName Condition="'$(GeoScanPreview)'=='true'">GeoScanPreview</AssemblyName>
+    <DefineConstants Condition="'$(GeoScanPreview)'=='true'">$(DefineConstants);PREVIEW</DefineConstants>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Core\GeoScan.Core.csproj" />
+    <Compile Include="Unified.cs;DeckView.cs;DeckData.cs;Expedition.cs;DeathHistory.cs;Voice.cs;Journey.cs;Trips.cs;Controls.cs;WpfDialogs.cs;MicroHud.cs;WorldMenu.cs;ShortcutMap.cs;Session.cs;EngineClient.cs;Health.cs;src\Radar.cs;fauna\Fauna.cs" />
+    <EmbeddedResource Include="Bedrock.profile" LogicalName="Bedrock.profile" />
+    <EmbeddedResource Include="src\GeoScan.ico" LogicalName="GeoScan.ico" />
+  </ItemGroup>
+</Project>

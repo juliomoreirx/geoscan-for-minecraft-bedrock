@@ -2,21 +2,23 @@
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try{
- $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
  $out=if($TestPanel){'build/preview'}else{'dist/GeoScan250'}
  $name=if($TestPanel){'GeoScanPreview'}else{'GeoScan'}
  New-Item -ItemType Directory -Force $out|Out-Null
  $app="$out/$name.exe"
  $engine="$out/GeoScanEngine.exe"
- $flags=@()
+ $props=@('-c','Release','-r','win-x64','--self-contained','false','-p:PublishSingleFile=true')
  if($TestPanel){
-  $flags+='/define:PREVIEW'
+  $props+='-p:GeoScanPreview=true'
   $profile=(Get-Content Bedrock.profile -Raw).Trim()
   clang++ "-DGEOSCAN_PACKAGE=$profile" -DGEOSCAN_PREVIEW -O3 -std=c++20 -static Engine.cpp -o "$out/PreviewEngine.exe"
   if($LASTEXITCODE){throw 'Preview engine'}
  }
- & "$framework/csc.exe" /nologo /target:winexe /main:Unified /win32manifest:GeoScan.manifest "/out:$app" /win32icon:src\GeoScan.ico "/lib:$framework\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico @flags Unified.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs Controls.cs WpfDialogs.cs MicroHud.cs WorldMenu.cs ShortcutMap.cs Session.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs Core\FaunaState.cs Core\Journey.cs Core\Places.cs Core\Recovery.cs Core\RadarSession.cs Health.cs src\Radar.cs fauna\Fauna.cs
+ $pub="build/publish-$name"
+ if(Test-Path $pub){Remove-Item $pub -Recurse -Force}
+ dotnet publish GeoScan.csproj @props -o $pub
  if($LASTEXITCODE){throw 'Unified'}
+ Copy-Item "$pub/$name.exe" $app -Force
  Copy-Item build/GeoScanEngine.exe $engine -Force
  if(!$TestPanel){
   Copy-Item Unified.md "$out/LEIA-ME.md" -Force

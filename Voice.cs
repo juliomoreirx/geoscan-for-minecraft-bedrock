@@ -1,7 +1,8 @@
 ﻿using System;
 using System.IO;
 using System.Diagnostics;
-using System.Speech.Synthesis;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 
 partial class Radar {
@@ -11,7 +12,7 @@ partial class Radar {
  }
 }
 partial class Unified {
- SpeechSynthesizer speaker;
+ object speaker;
  bool speechFailed;
  int spoken;
  readonly Stopwatch repeat=new Stopwatch();
@@ -19,25 +20,34 @@ partial class Unified {
   try{return File.Exists(Preference(name))&&File.ReadAllText(Preference(name))=="1";}
   catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
  }
+ static void Speak(object voice,string text){
+  // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2) = 3
+  voice.GetType().InvokeMember("Speak",BindingFlags.InvokeMethod,null,voice,new object[]{text,3});
+ }
  void StartVoice(){
   try{
-   speaker=new SpeechSynthesizer();
-   speaker.SetOutputToDefaultAudioDevice();speaker.Volume=45;
+   var type=Type.GetTypeFromProgID("SAPI.SpVoice");
+   if(type==null)throw new InvalidOperationException();
+   speaker=Activator.CreateInstance(type);
+   type.InvokeMember("Volume",BindingFlags.SetProperty,null,speaker,new object[]{45});
    speechFailed=false;
   }catch(Exception){StopVoice();speechFailed=true;}
  }
  void StopVoice(){
   var old=speaker;speaker=null;spoken=0;
-  if(old!=null)try{old.SpeakAsyncCancelAll();old.Dispose();}catch(Exception){speechFailed=true;}
+  if(old!=null){
+   try{Speak(old,"");}catch(Exception){speechFailed=true;}
+   try{if(Marshal.IsComObject(old))Marshal.FinalReleaseComObject(old);}catch(Exception){}
+  }
  }
  void VoiceTick(){
   if(speaker==null)return;
   int level=radar.AudibleLevel;
   try{
-   if(level==0){if(spoken!=0)speaker.SpeakAsyncCancelAll();spoken=0;return;}
+   if(level==0){if(spoken!=0)Speak(speaker,"");spoken=0;return;}
    if(spoken>=level||(repeat.IsRunning&&repeat.ElapsedMilliseconds<6000))return;
-   spoken=level;repeat.Restart();speaker.SpeakAsyncCancelAll();
-   speaker.SpeakAsync(level==3?"Warden perto":"Warden");
+   spoken=level;repeat.Restart();
+   Speak(speaker,level==3?"Warden perto":"Warden");
   }catch(Exception){StopVoice();speechFailed=true;}
  }
  void AudioOption(bool voice){

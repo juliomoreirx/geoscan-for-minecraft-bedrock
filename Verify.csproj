@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>CA1416</NoWarn>
+    <StartupObject>Verify</StartupObject>
+    <AssemblyName>Verify</AssemblyName>
+    <DefineConstants>$(DefineConstants);GEOSCAN_VERIFY</DefineConstants>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Core\GeoScan.Core.csproj" />
+    <Compile Include="MicroHud.cs;Unified.cs;Controls.cs;WpfDialogs.cs;DialogTests.cs;DeckView.cs;DeckData.cs;Expedition.cs;DeathHistory.cs;Voice.cs;Journey.cs;Trips.cs;WorldMenu.cs;ShortcutMap.cs;Health.cs;HealthTests.cs;MiningTests.cs;FaunaTests.cs;JourneyTests.cs;CoreTests\RadarCharacterization.cs;ResumeTests.cs;InputTests.cs;EngineClient.cs;EngineTests.cs;Session.cs;Verify.cs;src\Radar.cs;fauna\Fauna.cs" />
+    <EmbeddedResource Include="Bedrock.profile" LogicalName="Bedrock.profile" />
+    <EmbeddedResource Include="src\GeoScan.ico" LogicalName="GeoScan.ico" />
+  </ItemGroup>
+</Project>

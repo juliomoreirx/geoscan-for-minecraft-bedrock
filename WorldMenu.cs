@@ -36,7 +36,7 @@ partial class Radar {
   RestoreRoute(s);
   if(AlertChanged!=null)AlertChanged();
  }
- partial void ChangeRoute();ResetRecognition();
+ partial void ChangeRoute();
  partial void StartHistory();
  partial void Recognize(System.Collections.Generic.List<string[]> rows);
  partial void ResetRecognition();

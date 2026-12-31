@@ -102,7 +102,7 @@ partial class Unified {
   death(30);
   if(r.Profile!="LAB"||r.View().Aim==null||r.View().Aim.X!=10.5)throw new Exception("lost rescue on short gap");
   r.Sample(new List<string[]>());r.Discontinuity();
-  if(r.Profile!="LAB"||r.View().Aim!=null)throw new Exception("resumed across changed world");
+  if(r.Profile!="Temporário"||r.SuspendedWorld!="LAB"||r.selectedDeath!=null||r.View().Aim!=null)throw new Exception("resumed across changed world");
   death(30);r.Resume();
   if(r.View().Aim==null||r.View().Aim.X!=10.5)throw new Exception("reconfirmed profile");
   Console.WriteLine("PASS interrupted rescue, no stale marker, matching signal resumes, changed world requires confirmation");

@@ -1,4 +1,4 @@
-﻿# GeoScan 2.4.3 · Janela unificada
+﻿# GeoScan 2.5.0 · Janela unificada
 
 O instalador MSI adiciona o GeoScan ao menu Iniciar do usuário atual. Para remover o aplicativo, use Aplicativos instalados no Windows. Os perfis ficam em %LOCALAPPDATA% e são preservados.
 
@@ -38,7 +38,7 @@ O guia verifica o sinal dos dois painéis. Escolha o perfil certo e a posição 
 
 ## Histórico de mortes
 
-Abra **Mortes → Escolher mundo**, selecione o mundo e clique em **Ativar perfil**. Escolha as coordenadas para seguir em linha direta. Outra morte detectada entra na lista sem trocar o ponto escolhido. Para encerrar, use **Mortes → Parar resgate**. Durante uma falha, a direção fica pausada. Em até cinco segundos, o resgate e o retorno à base podem voltar com a mesma leitura contínua do terreno. Se o vínculo se perder, confirme o mesmo perfil em até um minuto para retomar o destino salvo. Em outro mundo, escolha o perfil correspondente.
+Abra **Mortes → Escolher mundo**, selecione o mundo e clique em **Ativar perfil**. Escolha as coordenadas para seguir em linha direta. Outra morte detectada entra na lista sem trocar o ponto escolhido. Para encerrar, use **Mortes → Parar resgate**. Durante uma falha, a direção fica pausada. Uma interrupção inferior a quatro segundos mantém o perfil se o terreno continuar compatível. Após perda prolongada ou quebra de continuidade, confira o mundo atual antes de clicar em **Retomar** para recuperar a trilha e o destino. Em outro mundo, escolha o perfil correspondente.
 
 O histórico local guarda até 4096 registros da Superfície por perfil. O horário indica quando a leitura foi observada. Sem perfil ativo, as observações ficam separadas em **Sem perfil** e exigem confirmação do mundo antes de navegar. A primeira leitura da bússola pode ser antiga. Mortes no mesmo bloco podem gerar uma leitura idêntica. A lista não confirma a presença de itens.
 

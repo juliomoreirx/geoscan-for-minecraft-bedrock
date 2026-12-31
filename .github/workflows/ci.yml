@@ -1,7 +1,7 @@
-name: CI
+﻿name: CI
 on:
   push:
-    branches: [main, 'melhorias-**']
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -21,6 +21,13 @@ jobs:
         if: always()
         shell: pwsh
         run: ./.github/run.ps1 Test-Core.ps1
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          install: mingw-w64-clang-x86_64-clang
+      - name: Select LLVM-MinGW
+        shell: msys2 {0}
+        run: cygpath -w /clang64/bin >> "$GITHUB_PATH"
       - name: Build
         if: always()
         shell: pwsh

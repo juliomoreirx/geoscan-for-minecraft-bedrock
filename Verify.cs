@@ -39,6 +39,7 @@ class Verify {
  [STAThread]static int Main(string[] args){
   if(args[0]=="engine")return EngineTests.Run(int.Parse(args[1]),args.Length>2);
   if(args[0]=="live")return Live(args[1]=="radar");
+  if(args[0]=="resume")return Radar.TestResume();
   if(args[0]=="health"){HealthTests.Run();InputTests.Run();return 0;}
   string module=args[0];
   bool radar=module=="radar";

@@ -110,7 +110,7 @@ partial class Radar {
  }
  internal string[] OreLabels {get{return labels;}}
  internal void ApplyOres(int mask){SelectOres(mask);SaveSelection();Normal();}
- internal void Normal(){CancelResume();selectedDeath=null;NewDeath=false;if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
+ internal void Normal(){selectedDeath=null;NewDeath=false;if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
  internal string BaseLabel {get{return trail.home==null?"Marcar base":"Limpar base";}}
  internal string AudioLabel {get{return pulse.Failed?"Erro no som do Warden · reconfigurar":pulse.Enabled?"Silenciar Warden":"Ativar som do Warden";}}
  internal bool HasManual {get{return recovery.target!=null;}}
@@ -129,7 +129,7 @@ partial class Radar {
    case "drops":Normal();showDrops=true;break;
    case "sound":ToggleSound();break;
    case "focus":Normal();NextFilter();break;
-   case "temp":CancelResume();SetWorld(null);manualSession=true;break;
+   case "temp":SetWorld(null);manualSession=true;break;
   }
  }
  internal int Generation {get{return generation;}}

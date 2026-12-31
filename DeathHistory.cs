@@ -56,7 +56,6 @@ sealed class DeathLog {
 partial class Radar {
  internal DeathEntry selectedDeath;
  internal bool manualSession;
- internal void CancelResume(){stash=null;}
  internal string AutoReason="";
  internal string ProfileDisplay {get{return AutoReason==""?Profile:"Auto · "+Profile;}}
  internal string recognitionRoot=null;
@@ -80,7 +79,6 @@ partial class Radar {
  }
  partial void Recognize(List<string[]> rows){
   if(Session.Replay||manualSession||(recognitionRoot==null&&engine==null))return;
-  if(stash!=null)return;
   var death=rows.Find(r=>r.Length==5&&r[0]=="death"&&r[4]=="0");
   string current=death==null?null:String.Join("|",death.Skip(1).Take(3));
   bool stable=current!=null&&current==previousDeath;previousDeath=current;
@@ -113,7 +111,9 @@ partial class Radar {
    string match=hits[0].Name;
    consistent=candidate==match?consistent+1:1;candidate=match;
    if(consistent<2&&reason=="terreno")return;
-   SetWorld(hits[0]);AutoReason=reason;
+   if(SuspendedWorld==match)Resume();
+   else SetWorld(hits[0]);
+   AutoReason=reason;
    if(stable)ReadDeath(death);
   }catch(Exception ex){candidate=null;consistent=0;HistoryError="Perfil automático indisponível · "+ex.Message;}
  }
@@ -126,7 +126,7 @@ partial class Radar {
   if(places==null)throw new InvalidOperationException("Selecione o perfil do mundo.");
   return new DeathLog(Path.GetDirectoryName(places.Home));
  }
- partial void ClearDestination(){CancelResume();selectedDeath=null;NewDeath=false;}
+ partial void ClearDestination(){selectedDeath=null;NewDeath=false;}
  partial void StartHistory(){
   if(places==null||Session.Replay||compass.point==null||compass.dimension!=0)return;
   try{

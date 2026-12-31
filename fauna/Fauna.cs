@@ -1,4 +1,5 @@
 ﻿using GeoScan.Core;
+using Spot = GeoScan.Core.FaunaState.Spot;
 using System;
 using System.IO;
 using System.Linq;
@@ -11,11 +12,7 @@ using System.Collections.Generic;
 partial class Fauna : Form {
   internal bool embedded=false;
   readonly Health health=new Health();
-  static string[] ids =
-      ("cow sheep pig chicken horse wolf cat bee turtle panda rabbit goat " +
-       "donkey fox llama parrot axolotl armadillo camel frog ocelot " +
-       "mooshroom mule polar_bear sniffer")
-          .Split(' ');
+  readonly FaunaState state = new FaunaState();
   static string[] names =
       ("Vaca|Ovelha|Porco|Galinha|Cavalo|Lobo|Gato|Abelha|Tartaruga|Panda|" +
        "Coelho|Cabra|Burro|Raposa|Lhama|Papagaio|Axolote|Tatu|Camelo|Sapo|" +
@@ -27,8 +24,9 @@ partial class Fauna : Form {
   CheckedListBox list = new CheckedListBox();
   EngineClient engine;
   Process reader;
-  string frame = "", status = "Localizando jogador…";
-  DateTime last;
+  string frame { get { return state.Frame; } }
+  string status = "Localizando jogador…";
+  DateTime last { get { return state.Last; } }
   Color mint = Color.FromArgb(89, 243, 197);
   Button Btn(string title, int x, int y, int w, Action action) {
     var b = new Button { Text = title,
@@ -53,53 +51,6 @@ partial class Fauna : Form {
     }
   }
   ComboBox search = new ComboBox();
-  class Spot {
-    public double X, Y, Z;
-    public DateTime Seen, Close;
-    public int Kind;
-    public double Distance(double x, double y, double z) {
-      return new Target("animal",X,Y,Z).Distance(x,y,z);
-    }
-  }
-  Dictionary<int, Spot> memory = new Dictionary<int, Spot>();
-  readonly Dictionary<string, Spot> sightings = new Dictionary<string, Spot>();
-  void Remember(string line) {
-    var parts = line.Split('|');
-    var v = parts[0].Split(',');
-    double x = N(v[0]), y = N(v[1]), z = N(v[2]);
-    foreach (var part in parts.Skip(1)) {
-      var a = part.Split(',');
-      int i = Array.IndexOf(ids, a[0]);
-      if (i < 0)
-        continue;
-      string key = a[0] + "/" + (a.Length > 4 ? a[4] : part);
-      var pt = new Spot { Kind = i, X = N(a[1]), Y = N(a[2]), Z = N(a[3]),
-                          Seen = last };
-      if (pt.Distance(x, y, z) <= 8)
-        pt.Close = last;
-      sightings[key] = pt;
-    }
-    memory.Clear();
-    foreach (var pair in sightings.ToArray()) {
-      Spot pt = pair.Value;
-      double d = pt.Distance(x, y, z);
-      if (d <= 8)
-        pt.Close = last;
-      double age = (last - pt.Seen).TotalSeconds;
-      // Keep a brief grace period for missed samples near a target.
-      if (age >= 600 || (age >= 2 && pt.Close >= pt.Seen)) {
-        sightings.Remove(pair.Key);
-        continue;
-      }
-      Spot best;
-      if (!memory.TryGetValue(pt.Kind, out best) ||
-          (pt.Seen == last && best.Seen != last) ||
-          ((pt.Seen == last) == (best.Seen == last) &&
-           d < best.Distance(x, y, z)))
-        memory[pt.Kind] = pt;
-    }
-  }
-
   static PointF Relative(double dx, double dz, double r) {
     double scale = 86 / Math.Max(96, Math.Sqrt(dx * dx + dz * dz));
     double a=Target.Bearing(dx,dz,r);
@@ -149,11 +100,11 @@ partial class Fauna : Form {
     pref=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"settings","animais.txt");
 #endif
     var file=File.Exists(pref+".v1")?pref+".v1":pref;
-    var saved=ids;
-    try{if(File.Exists(file))saved=FilterConfig.Read(File.ReadAllLines(file),ids);}
+    try{if(File.Exists(file))state.Load(File.ReadAllLines(file));}
     catch(InvalidDataException){}catch(IOException){}catch(UnauthorizedAccessException){}
-    for (int i = 0; i < ids.Length; i++)
-      list.Items.Add(names[i], saved.Contains(ids[i]));
+    for (int i = 0; i < state.Count; i++)
+      list.Items.Add(names[i], state.Checked(i));
+    list.ItemCheck += (s,e) => state.SetChecked(e.Index,e.NewValue==CheckState.Checked);
     var all = Btn("Todos", 12, 307, 80, () => SelectAll(true));
     var none = Btn("Limpar", 98, 307, 80, () => SelectAll(false));
     all.Visible = none.Visible = false;
@@ -175,7 +126,7 @@ partial class Fauna : Form {
       if (list.Visible) {
         try {
           Directory.CreateDirectory(Path.GetDirectoryName(pref));
-          Places.Write(pref+".v1",FilterConfig.Write(list.CheckedIndices.Cast<int>().Select(i => ids[i])));
+          Places.Write(pref+".v1",state.Serialize());
         } catch (UnauthorizedAccessException) {
           MessageBox.Show("Sem acesso para salvar a seleção.");return;
         } catch (IOException) {
@@ -201,6 +152,7 @@ partial class Fauna : Form {
       search.Items.Add("Buscar " + name);
     search.SelectedIndex = 0;
     search.SelectedIndexChanged += (s, e) => {
+      state.FocusIndex = search.SelectedIndex - 1;
       picker.Text = search.Text;
       Invalidate();
     };
@@ -213,8 +165,8 @@ partial class Fauna : Form {
     Controls.Add(search);
     var timer = new Timer { Interval = 160 };
     timer.Tick += (s, e) => {
-      if (!Session.Replay&&health.Expire()){gate.Lost(sinceStart.ElapsedMilliseconds);frame="";Invalidate();}
-      if(gate.Expired(sinceStart.ElapsedMilliseconds))Forget();
+      if (!Session.Replay&&health.Expire()){state.Timeout(sinceStart.ElapsedMilliseconds);Invalidate();}
+      state.CheckGap(sinceStart.ElapsedMilliseconds);
       if ((DateTime.UtcNow - last).TotalSeconds > 2)
         Invalidate();
     };
@@ -230,29 +182,20 @@ partial class Fauna : Form {
     };
   }
   void SelectAll(bool value) {
-    for (int i = 0; i < ids.Length; i++)
+    for (int i = 0; i < state.Count; i++)
       list.SetItemChecked(i, value);
   }
-  partial void ForgetAnimal();
-  readonly LossGate gate=new LossGate();
   readonly Stopwatch sinceStart=Stopwatch.StartNew();
-  void Forget(){gate.Clear();ForgetAnimal();memory.Clear();sightings.Clear();frame="";}
+  void Forget(){state.Forget();}
   void Receive(string line){
     if(line==null)health.Set(Health.Lost,"Leitor encerrado");
-    else if(!health.Accept(line,false,engine==null?0:engine.QueueMs)){frame="";line="";}
-    if(gate.Expired(sinceStart.ElapsedMilliseconds))Forget();
-    if(String.IsNullOrEmpty(line)){ForgetAnimal();gate.Lost(sinceStart.ElapsedMilliseconds);}
-    else gate.Clear();
+    else if(!health.Accept(line,false,engine==null?0:engine.QueueMs))line="";
     if(line!=null&&Session.Recording)Session.Record(line);
-          if (line == null) {
-            frame = "";
-            status = "Leitor encerrado. Reabra o Fauna.";
-          } else if (line.Length > 0) {
-            last = DateTime.UtcNow.AddMilliseconds(engine==null?0:-engine.QueueMs);
-            frame = line;
-            Remember(frame);
-          } else {frame="";status = "Buscando posição…";}
-          Invalidate();
+    state.Receive(line,sinceStart.ElapsedMilliseconds,
+                  DateTime.UtcNow.AddMilliseconds(engine==null?0:-engine.QueueMs));
+    if(line==null)status="Leitor encerrado. Reabra o Fauna.";
+    else if(line=="")status="Buscando posição…";
+    Invalidate();
   }
   void StartReader() {
     var game = Process.GetProcessesByName("Minecraft.Windows").FirstOrDefault();
@@ -278,9 +221,6 @@ partial class Fauna : Form {
       }
     };
     try{reader.Start();reader.BeginOutputReadLine();}catch(System.ComponentModel.Win32Exception){reader=null;health.Set(Health.Lost,"Leitor indisponível");Invalidate();}
-  }
-  static double N(string s) {
-    return double.Parse(s, CultureInfo.InvariantCulture);
   }
   Color soft = Color.FromArgb(150, 183, 198),
         gold = Color.FromArgb(255, 199, 91);
@@ -340,9 +280,7 @@ partial class Fauna : Form {
         LabelAt(g,health.State==Health.Waiting?status:health.Detail,22,147,soft,13);
         return;
       }
-      var parts = frame.Split('|');
-      var v = parts[0].Split(',');
-      double x = N(v[0]), y = N(v[1]), z = N(v[2]), yaw = N(v[3]);
+      double x = state.X, y = state.Y, z = state.Z, yaw = state.Yaw;
       double r = (yaw == 999 ? 180 : yaw) * Math.PI / 180;
       LabelAt(g, "Y " + Math.Floor(y), 223, 12, mint, 13, true);
       LabelAt(g,
@@ -359,16 +297,11 @@ partial class Fauna : Form {
         g.DrawLine(ring, 104 + 90 * c, 148 + 90 * s, 104 + 94 * c,
                    148 + 94 * s);
       }
-      int focus = search.SelectedIndex - 1;
-      var rows = new List<Tuple<double, int, Spot>>();
-      foreach (string part in parts.Skip(1)) {
-        var a = part.Split(',');
-        int id = Array.IndexOf(ids, a[0]);
-        if (id < 0 || (focus >= 0 ? id != focus : !list.GetItemChecked(id)))
-          continue;
-        var pt = new Spot { Kind = id, X = N(a[1]), Y = N(a[2]), Z = N(a[3]),
-                            Seen = last };
-        rows.Add(Tuple.Create(pt.Distance(x, y, z), id, pt));
+      int focus = state.FocusIndex;
+      Spot target;
+      var rows = state.Nearest(out target);
+      foreach (var pt in state.Visible()) {
+        int id = pt.Kind;
         var q = Relative(pt.X - x, pt.Z - z, r);
         using (var brush = new SolidBrush(palette[id % palette.Length]))
             g.FillEllipse(brush, q.X - 3.5f, q.Y - 16.5f, 7, 7);
@@ -377,12 +310,6 @@ partial class Fauna : Form {
                     new Point[] { new Point(104, 139), new Point(111, 155),
                                   new Point(104, 152), new Point(97, 155) });
       LabelAt(g, "RAIO   /   96 m", 64, 249, soft, 11, true);
-      rows.Sort((a, b) => a.Item1.CompareTo(b.Item1));
-      Spot target = null;
-      if (rows.Count > 0)
-        target = rows[0].Item3;
-      else if (focus >= 0)
-        memory.TryGetValue(focus, out target);
       bool live = rows.Count > 0;
       var ink = live ? mint : gold;
       if (focus < 0) {
@@ -408,7 +335,7 @@ partial class Fauna : Form {
       if (target == null) {
         LabelAt(g,
                 focus >= 0 ? "Procurando " + names[focus] + "…"
-                : list.CheckedItems.Count == 0 ? "Selecione as espécies"
+                : !state.AnySelected ? "Selecione as espécies"
                                                : "Sem animais à vista",
                 211, 108, soft, 14, true);
         LabelAt(g,

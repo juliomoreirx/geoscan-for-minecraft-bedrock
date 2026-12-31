@@ -204,40 +204,39 @@ partial class Radar {
  }
 }
 partial class Fauna {
- partial void ForgetAnimal(){animalLock.Reset();}
- internal readonly FocusLock animalLock=new FocusLock();
+ internal FocusLock animalLock {get{return state.Focus;}}
  internal void StartPanel(){var handle=Handle;StartReader();}
  internal string[] Species {get{return names;}}
- internal bool Checked(int i){return list.GetItemChecked(i);}
- internal int FocusIndex {get{return search.SelectedIndex-1;}set{search.SelectedIndex=value+1;}}
+ internal bool Checked(int i){return state.Checked(i);}
+ internal int FocusIndex {get{return state.FocusIndex;}set{search.SelectedIndex=value+1;}}
  internal void ApplySpecies(bool[] values){
-  Places.Write(pref+".v1",FilterConfig.Write(ids.Where((id,i)=>values[i])));
+  Places.Write(pref+".v1",state.Serialize(values));
   for(int i=0;i<values.Length;i++)list.SetItemChecked(i,values[i]);
   FocusIndex=-1;
  }
  internal Deck View(){
-  if(health.Expire()){gate.Lost(sinceStart.ElapsedMilliseconds);frame="";}
+  if(health.Expire()){state.Timeout(sinceStart.ElapsedMilliseconds);}
   var v=new Deck{Title=FocusIndex<0?"Fauna":"Busca · "+names[FocusIndex],State=health.State,Radius=96,Reason=health.Detail,
-   Empty=FocusIndex>=0?"Procurando "+names[FocusIndex]+"…":list.CheckedItems.Count==0?"Selecione as espécies":"Sem animais à vista"};
+   Empty=FocusIndex>=0?"Procurando "+names[FocusIndex]+"…":!state.AnySelected?"Selecione as espécies":"Sem animais à vista"};
   if(frame==""||health.State!=Health.Live){animalLock.Reset();return v;}
-  var records=frame.Split('|');var p=records[0].Split(',');
-  v.HasPlayer=true;v.X=N(p[0]);v.Y=N(p[1]);v.Z=N(p[2]);v.Yaw=N(p[3])*Math.PI/180;
-  foreach(string row in records.Skip(1)){
-   var a=row.Split(',');int id=Array.IndexOf(ids,a[0]);
-   if(id<0||(FocusIndex>=0?id!=FocusIndex:!Checked(id)))continue;
+  v.HasPlayer=true;v.X=state.X;v.Y=state.Y;v.Z=state.Z;v.Yaw=state.Yaw*Math.PI/180;
+  var view=state.Observe(FocusLock.Now);
+  var signals=new Dictionary<FaunaState.Spot,Signal>();
+  foreach(var pt in view.Dots){
+   int id=pt.Kind;
    var c=palette[id%palette.Length];
-   v.Add(new Signal(names[id],N(a[1]),N(a[2]),N(a[3]),c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2")){Key=a[0]+"/"+a[4]},false);
+   var signal=new Signal(names[id],pt.X,pt.Y,pt.Z,c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2")){Key=pt.Key};
+   signals.Add(pt,signal);
+   v.Add(signal,false);
   }
-  var ordered=v.Dots.OrderBy(t=>t.Distance).ToList();
-  string mode=FocusIndex>=0?"search/"+FocusIndex:"list/"+String.Join(",",list.CheckedIndices.Cast<int>());
-  v.Aim=animalLock.Pick(mode,ordered,FocusLock.Now);
-  foreach(var group in ordered.OrderByDescending(t=>t==v.Aim).GroupBy(t=>t.Name)){
-   var s=group.First();s.Name+=" ×"+group.Count();v.Rows.Add(s);
+  if(view.Aim!=null)v.Aim=signals[view.Aim];
+  foreach(var group in view.Groups){
+   var s=signals[group.First()];s.Name+=" ×"+group.Count();v.Rows.Add(s);
   }
   if(v.Aim!=null)v.Extra="Alvo fixado · Ctrl + K para recalcular";
-  if(animalLock.Waiting){v.Empty="Animal sem sinal · reconferindo";return v;}
-  Spot past;
-  if(v.Aim==null&&FocusIndex>=0&&memory.TryGetValue(FocusIndex,out past)){
+  if(view.Waiting){v.Empty="Animal sem sinal · reconferindo";return v;}
+  var past=view.Past;
+  if(past!=null){
    v.Aim=new Signal(names[FocusIndex],past.X,past.Y,past.Z,"FFC75B","○","Posição antiga"){Historic=true};
    v.Add(v.Aim);v.Extra="Última posição há "+(int)(DateTime.UtcNow-past.Seen).TotalSeconds+" s · pode ter mudado";
   }

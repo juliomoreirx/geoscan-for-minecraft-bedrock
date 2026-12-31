@@ -2,7 +2,7 @@
 
 As tags preservam os números exibidos nos arquivos distribuídos. O histórico público começa em 2.1 e reúne as entregas locais em ordem de lançamento. Prefira a [versão mais recente](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/releases/latest).
 
-## 2.5.0 (não publicada)
+## [2.5.0](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/releases/tag/v2.5.0)
 
 - O terreno carregado depois da abertura passa a ser lido, e o painel avisa quando a leitura está incompleta.
 - Falhas curtas de leitura mantêm o mundo. Após falha longa ou salto de posição, o perfil fica suspenso e volta com um clique, com trilha, caixa-preta e resgate.
@@ -10,6 +10,9 @@ As tags preservam os números exibidos nos arquivos distribuídos. O histórico 
 - Mapa de trilhas e caixa-preta descartam o registro mais antigo ao encher, e podem ser apagados.
 - O aplicativo espera o Minecraft abrir e volta a esperar quando ele fecha.
 - ProductCode do instalador derivado da versão.
+- Aplicativo unificado migrado para **.NET 10 + WPF**, com núcleo `GeoScan.Core` isolado, diálogos em WPF, remoção dos formulários escondidos e dos painéis antigos do build, e voz local via `SAPI.SpVoice`.
+
+[MSI](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/releases/download/v2.5.0/GeoScan-2.5.0.msi) · [ZIP portátil](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/releases/download/v2.5.0/GeoScan-2.5.0-Portatil.zip) · [SHA-256](docs/checksums/v2.5.0.txt) · [Código](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/tree/v2.5.0)
 
 ## 2.4.3 (local)
 

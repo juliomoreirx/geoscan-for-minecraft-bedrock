@@ -1,0 +1,2 @@
+3421b3abadbbd74a8ff142ac211c5870e69e5a2beab02a5494c2e610ec08a4f4  GeoScan-2.5.0-Portatil.zip
+ac05d898f3cd856d108963d869dd6350dd5cea60c970e1a475cdb9812c3fac6f  GeoScan-2.5.0.msi

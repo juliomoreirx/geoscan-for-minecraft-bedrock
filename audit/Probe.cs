@@ -20,17 +20,21 @@ partial class Unified {
   var me=Process.GetCurrentProcess();var u=new Unified(me);
   var watch=Stopwatch.StartNew();
   var samples=new[]{new List<int>(),new List<int>()};
-  using(var source=Process.Start(new ProcessStartInfo("build/Urgent.exe",me.Id.ToString()){UseShellExecute=false,CreateNoWindow=true}))
-  using(var f=new Forms.Form()){
-   var handle=f.Handle;
-   using(var client=new EngineClient(me,f,"radar",payload=>{
+  using(var source=Process.Start(new ProcessStartInfo("build/Urgent.exe",me.Id.ToString()){UseShellExecute=false,CreateNoWindow=true})){
+   var disp=Dispatcher.CurrentDispatcher;
+   using(var client=new EngineClient(me,disp,"radar",payload=>{
     if(payload.Length==0)return;
     var rows=Probe.Rows(payload);u.radar.Sample(rows);
     var stamp=rows.Find(r=>r[0]=="validation");
     if(stamp!=null&&u.warning.Text.StartsWith("WARDEN"))
      samples[int.Parse(stamp[3])].Add((int)(GetTickCount64()-ulong.Parse(stamp[1])));
    })){
-    while(watch.Elapsed.TotalSeconds<25&&!source.HasExited){Forms.Application.DoEvents();Thread.Sleep(2);}
+    while(watch.Elapsed.TotalSeconds<25&&!source.HasExited){
+     var frame=new DispatcherFrame();
+     disp.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
+     Dispatcher.PushFrame(frame);
+     Thread.Sleep(2);
+    }
    }
   }
   int rc=0;
@@ -331,7 +335,13 @@ class Probe {
  }
  static bool Pump(Func<bool> check,int ms=9000){
   var sw=Stopwatch.StartNew();
-  while(!check()&&sw.ElapsedMilliseconds<ms){Forms.Application.DoEvents();Thread.Sleep(8);}
+  var disp=Dispatcher.CurrentDispatcher;
+  while(!check()&&sw.ElapsedMilliseconds<ms){
+   var frame=new DispatcherFrame();
+   disp.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
+   Dispatcher.PushFrame(frame);
+   Thread.Sleep(8);
+  }
   return check();
  }
  static int Feed(int pid){
@@ -349,13 +359,13 @@ class Probe {
  static void Faults(){
   var name="Local\\GeoScan-Probe-"+Guid.NewGuid().ToString("N");
   using(var finish=new EventWaitHandle(false,EventResetMode.ManualReset,name))
-  using(var game=Process.Start(new ProcessStartInfo(Forms.Application.ExecutablePath,"stub "+name){UseShellExecute=false,CreateNoWindow=true}))
-  using(var form=new Forms.Form()){
-   var handle=form.Handle;int n=0,lost=0;
+  using(var game=Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"stub "+name){UseShellExecute=false,CreateNoWindow=true})){
+   var disp=Dispatcher.CurrentDispatcher;
+   int n=0,lost=0;
    var h=new Health();
-   string exe=Path.Combine(Forms.Application.StartupPath,"GeoScanEngine.exe");
+   string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe");
    using(var test=Process.Start(new ProcessStartInfo(exe,game.Id.ToString()){UseShellExecute=false,CreateNoWindow=true}))
-   using(var client=new EngineClient(game,form,"radar",s=>{if(h.Accept(s,true)&&h.Monitored)n++;else if(!h.Monitored)lost++;})){
+   using(var client=new EngineClient(game,disp,"radar",s=>{if(h.Accept(s,true)&&h.Monitored)n++;else if(!h.Monitored)lost++;})){
     try{
      Test(Pump(()=>n>=5),"test source active");
      if(test.HasExited||test.MainModule.FileName!=exe)throw new Exception("Not the test fixture");

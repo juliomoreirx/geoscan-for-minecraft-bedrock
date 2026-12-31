@@ -13,7 +13,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 
 static class DialogTests {
  static readonly BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
@@ -33,7 +32,6 @@ static class DialogTests {
    var frame = new DispatcherFrame();
    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
    Dispatcher.PushFrame(frame);
-   Forms.Application.DoEvents();
    Thread.Sleep(5);
   }
  }
@@ -87,12 +85,6 @@ static class DialogTests {
   w.RaiseEvent(args);
  }
 
- static Radar CreateStandaloneRadar() {
-  return (Radar)Activator.CreateInstance(
-   typeof(Radar), Flags, null,
-   new object[] { Process.GetCurrentProcess(), 60, 60, 0, true, true }, null);
- }
-
  static object GetMember(object target, string name) {
   var f = target.GetType().GetField(name, Flags);
   if (f != null) return f.GetValue(target);
@@ -131,201 +123,6 @@ static class DialogTests {
   Console.WriteLine("PASS WPF Confirm default Não, focus, Esc cancel and Sim accept");
  }
 
- static void TestStandaloneOreSelectorLifecycle() {
-  var prefsDir = Path.Combine(Session.DataRoot, "GeoScan");
-  Directory.CreateDirectory(prefsDir);
-  var prefsFile = Path.Combine(prefsDir, "minerios.txt.v1");
-
-  using (var radar = CreateStandaloneRadar()) {
-   var handle = radar.Handle;
-   radar.Show();
-   Pump(40);
-
-   // Discreet mode must block selector
-   Assert(GetMember(radar, "tray") == null, "DialogTestMode must not create tray icon");
-   Assert(GetMember(radar, "engine") == null && GetMember(radar, "reader") == null, "DialogTestMode must not start reader");
-   Assert(!((Forms.Timer)GetMember(radar, "timer")).Enabled, "DialogTestMode must not start Radar timer");
-   radar.Privacy(true);
-   InvokeMethod(radar, "OpenSelector");
-   Assert(GetMember(radar, "selector") == null, "Discreet must block OpenSelector");
-   radar.Privacy(false);
-
-   // Open modeless selector, verify Topmost, position on monitor, singleton, Esc cancel
-   Window first = null;
-   WpfDialogs.OnDialogOpened = w => { first = w; };
-   InvokeMethod(radar, "OpenSelector");
-   Assert(WaitUntil(() => first != null), "Modeless ore selector did not load");
-   Assert(ReferenceEquals(GetMember(radar, "selector"), first), "selector field mismatch");
-   Assert(first.Topmost, "Standalone ore selector must be Topmost");
-   Assert(first.Title == "GeoScan | Minérios", "Unexpected selector title: " + first.Title);
-   var area = Forms.Screen.FromControl(radar).WorkingArea;
-   var src = PresentationSource.FromVisual(first);
-   double dpiX = src != null && src.CompositionTarget != null ? src.CompositionTarget.TransformToDevice.M11 : 1.0;
-   double dpiY = src != null && src.CompositionTarget != null ? src.CompositionTarget.TransformToDevice.M22 : 1.0;
-   Assert(first.Left * dpiX >= area.Left - 2 && first.Top * dpiY >= area.Top - 2, "Selector outside monitor WorkingArea");
-
-   // Singleton check
-   InvokeMethod(radar, "OpenSelector");
-   Pump(30);
-   Assert(ReferenceEquals(GetMember(radar, "selector"), first), "OpenSelector must be singleton");
-
-   // Mask 0 must disable Aplicar and show warning
-   int beforeMask = radar.selected;
-   ClickButton(FindButton(first, "Limpar"));
-   Pump(20);
-   var applyBtn = FindButton(first, "Aplicar");
-   Assert(!applyBtn.IsEnabled, "Aplicar must be disabled when 0 ores selected");
-   Assert(FindAll<TextBlock>(first).Any(t => t.Text.Contains("Escolha pelo menos um minério")), "Missing zero-ore prompt");
-
-   // Esc closes modeless selector and clears singleton field
-   SendEscape(first);
-   Assert(WaitUntil(() => GetMember(radar, "selector") == null), "Esc did not close modeless selector");
-   Assert(radar.selected == beforeMask, "Esc must not mutate ore mask");
-
-   // Re-open, select Diamond (0) + Iron (2) => mask 5, apply and persist
-   Window second = null;
-   WpfDialogs.OnDialogOpened = w => { second = w; };
-   InvokeMethod(radar, "OpenSelector");
-   Assert(WaitUntil(() => second != null), "Selector did not reopen");
-   ClickButton(FindButton(second, "Limpar"));
-   var boxes = FindAll<CheckBox>(second).ToList();
-   Assert(boxes.Count == 10, "Expected 10 ore checkboxes, got " + boxes.Count);
-   boxes[0].IsChecked = true;
-   boxes[2].IsChecked = true;
-   ClickButton(FindButton(second, "Aplicar"));
-   Assert(WaitUntil(() => GetMember(radar, "selector") == null), "Aplicar did not close selector");
-   Assert(radar.selected == 5, "Expected mask 5, got " + radar.selected);
-   Assert(File.Exists(prefsFile), "minerios.txt.v1 was not persisted");
-
-   // Persistence failure must preserve in-memory mask AND show WPF notice owned by active selector
-   Window third = null;
-   Window noticeOwner = null;
-   string noticeText = null;
-   WpfDialogs.OnDialogOpened = w => {
-    if (w.Title == "GeoScan | Minérios") {
-     third = w;
-    } else if (w.Title == "GeoScan") {
-     noticeOwner = w.Owner;
-     noticeText = string.Join(" ", FindAll<TextBlock>(w).Select(t => t.Text));
-     ClickButton(FindButton(w, "OK"));
-    }
-   };
-   using (new FileStream(prefsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
-    InvokeMethod(radar, "OpenSelector");
-    Assert(WaitUntil(() => third != null), "Selector did not open for failure test");
-    ClickButton(FindButton(third, "Limpar"));
-    var b3 = FindAll<CheckBox>(third).ToList();
-    b3[1].IsChecked = true; // Emerald => mask 2
-    ClickButton(FindButton(third, "Aplicar"));
-    Assert(WaitUntil(() => GetMember(radar, "selector") == null), "Selector did not close after persistence failure");
-   }
-   Assert(radar.selected == 2, "In-memory mask must stay applied after persistence failure");
-   Assert(noticeText != null && noticeText.Contains("Filtro aplicado só nesta sessão."), "Expected persistence failure notice");
-   Assert(ReferenceEquals(noticeOwner, third), "Persistence failure notice must be owned by the active selector window");
-
-   // Closing host Radar must close any open modeless selector
-   Window fourth = null;
-   WpfDialogs.OnDialogOpened = w => { fourth = w; };
-   InvokeMethod(radar, "OpenSelector");
-   Assert(WaitUntil(() => fourth != null && fourth.IsVisible), "Fourth selector did not open");
-   radar.Close();
-   Assert(WaitUntil(() => !fourth.IsVisible && GetMember(radar, "selector") == null), "Closing Radar must close modeless selector");
-   Assert(!File.Exists(Path.Combine(prefsDir, "posicao.txt")), "DialogTestMode must not persist Radar position");
-  }
-  WpfDialogs.OnDialogOpened = null;
-  Console.WriteLine("PASS standalone WPF modeless ore selector lifecycle, singleton, Esc, mask, persistence failure and close");
- }
-
- static void TestStandaloneWorldProfileAndImport() {
-  var prefsDir = Path.Combine(Session.DataRoot, "GeoScan");
-  Directory.CreateDirectory(prefsDir);
-  var legacy = Path.Combine(prefsDir, "ultima-morte.csv");
-
-  using (var radar = CreateStandaloneRadar()) {
-   var handle = radar.Handle;
-   radar.Sample(ParseRows(LiveFrame));
-
-   // Cancel with Esc keeps temporary profile
-   WpfDialogs.OnDialogOpened = w => {
-    var box = FindAll<TextBox>(w).FirstOrDefault();
-    Assert(box != null && ReferenceEquals(Keyboard.FocusedElement, box), "World input must have initial focus");
-    box.Text = "NaoSalvar";
-    SendEscape(w);
-   };
-   InvokeMethod(radar, "ChooseWorld", false);
-   Assert(radar.Profile == "Temporário", "Esc cancel must keep Temporário profile");
-
-   // Generation change while dialog is open must block activation
-   string guardError = null;
-   WpfDialogs.OnDialogOpened = w => {
-    var box = FindAll<TextBox>(w).First();
-    box.Text = "Bloqueado";
-    radar.Discontinuity();
-    ClickButton(FindButton(w, "Ativar perfil"));
-    Pump(20);
-    guardError = string.Join(" ", FindAll<TextBlock>(w).Select(t => t.Text));
-    SendEscape(w);
-   };
-   InvokeMethod(radar, "ChooseWorld", false);
-   Assert(guardError != null && guardError.Contains("A leitura mudou"), "Generation guard did not block stale ChooseWorld");
-   Assert(radar.Profile == "Temporário", "Stale ChooseWorld must not bind world");
-
-   // Accept live profile
-   radar.Sample(ParseRows(LiveFrame));
-   WpfDialogs.OnDialogOpened = w => {
-    var box = FindAll<TextBox>(w).First();
-    box.Text = "MundoTeste";
-    ClickButton(FindButton(w, "Ativar perfil"));
-   };
-   InvokeMethod(radar, "ChooseWorld", false);
-   Assert(radar.Profile == "MUNDOTESTE", "ChooseWorld did not bind MUNDOTESTE, got " + radar.Profile);
-
-   // Invalid dimension (3) must be rejected in BOTH ChooseWorld(true) and Bind(..., import: true)
-   File.WriteAllText(legacy, "death,10,20,30,3");
-   string invalidDimNotice = null;
-   WpfDialogs.OnDialogOpened = w => {
-    invalidDimNotice = string.Join(" ", FindAll<TextBlock>(w).Select(t => t.Text));
-    ClickButton(FindButton(w, "OK"));
-   };
-   InvokeMethod(radar, "ChooseWorld", true);
-   Assert(invalidDimNotice != null && invalidDimNotice.Contains("Morte antiga inválida."), "Invalid dimension not rejected by ChooseWorld");
-
-   bool bindRejected = false;
-   try { radar.Bind("OutroMundo", radar.Generation, true); }
-   catch (InvalidDataException) { bindRejected = true; }
-   Assert(bindRejected, "Radar.Bind must also reject dimension outside 0..2");
-
-   // Valid legacy death import preserves original file, notifies with dialog owner, does not auto-switch active profile
-   const string validLegacy = "death,11,64,-22,0";
-   File.WriteAllText(legacy, validLegacy);
-   Window profileWin = null;
-   Window importNoticeOwner = null;
-   string importNoticeText = null;
-   WpfDialogs.OnDialogOpened = w => {
-    if (w.Title == "GeoScan · Perfil do mundo") {
-     profileWin = w;
-     var box = FindAll<TextBox>(w).First();
-     box.Text = "MundoImport";
-     ClickButton(FindButton(w, "Importar cópia"));
-    } else if (w.Title == "GeoScan · Perfil") {
-     importNoticeOwner = w.Owner;
-     importNoticeText = string.Join(" ", FindAll<TextBlock>(w).Select(t => t.Text));
-     ClickButton(FindButton(w, "OK"));
-    }
-   };
-   InvokeMethod(radar, "ChooseWorld", true);
-   Assert(importNoticeText != null && importNoticeText.Contains("Cópia importada em MUNDOIMPORT"), "Missing import confirmation notice");
-   Assert(ReferenceEquals(importNoticeOwner, profileWin), "Import notice must be owned by profile dialog");
-   Assert(File.Exists(legacy) && File.ReadAllText(legacy) == validLegacy, "Original ultima-morte.csv must be preserved");
-   var importedDeath = new Places(prefsDir, "MundoImport", 0).Death;
-   Assert(File.Exists(importedDeath) && File.ReadAllText(importedDeath).Trim() == validLegacy, "Imported death file missing or mismatched");
-   Assert(radar.Profile == "MUNDOTESTE", "Import must not auto-activate target profile");
-   radar.Close();
-  }
-  WpfDialogs.OnDialogOpened = null;
-  Console.WriteLine("PASS standalone WPF WorldProfile modal, Esc cancel, generation guard, dim 0..2 and legacy import");
- }
-
  static void TestUnifiedExitNoticesAndModalFlow() {
   var prefsDir = Path.Combine(Session.DataRoot, "GeoScan");
   Directory.CreateDirectory(prefsDir);
@@ -337,10 +134,13 @@ static class DialogTests {
    u.Show();
    Assert(WaitUntil(() => u.IsLoaded), "Unified window did not load");
    Pump(60);
+   Assert(!typeof(System.Windows.Forms.Form).IsAssignableFrom(typeof(Radar)) && !typeof(System.Windows.Forms.Form).IsAssignableFrom(typeof(Fauna)), "Radar and Fauna must not be WinForms Forms");
    Assert(GetMember(radar, "tray") == null, "Unified DialogTestMode must not create tray");
-   Assert(GetMember(radar, "engine") == null && GetMember(radar, "reader") == null, "Unified DialogTestMode must not start Radar reader");
-   Assert(GetMember(fauna, "engine") == null && GetMember(fauna, "reader") == null, "Unified DialogTestMode must not start Fauna reader");
+   Assert(GetMember(radar, "engine") == null, "Unified DialogTestMode must not start Radar reader");
+   Assert(GetMember(fauna, "engine") == null, "Unified DialogTestMode must not start Fauna reader");
    Assert(!((DispatcherTimer)GetMember(u, "timer")).IsEnabled, "Unified DialogTestMode must not start Unified timer");
+   Assert(!((DispatcherTimer)GetMember(radar, "timer")).IsEnabled, "Unified DialogTestMode must not start Radar timer");
+   Assert(!((DispatcherTimer)GetMember(fauna, "timer")).IsEnabled, "Unified DialogTestMode must not start Fauna timer");
    Assert(GetMember(u, "speaker") == null, "Unified DialogTestMode must not start voice");
    Assert(((Health)GetMember(radar, "health")).State == Health.Waiting, "Unified DialogTestMode must not query Minecraft package");
 
@@ -559,35 +359,6 @@ static class DialogTests {
   Console.WriteLine("PASS Session.Init WPF error notice");
  }
 
- static void TestStandaloneFaunaSaveErrorNotice() {
-  var faunaDir = Path.Combine(Session.DataRoot, "GeoScanFauna");
-  Directory.CreateDirectory(faunaDir);
-  var faunaPrefs = Path.Combine(faunaDir, "animais.txt.v1");
-  File.WriteAllText(faunaPrefs, "");
-  string title = null, body = null;
-  WpfDialogs.OnDialogOpened = w => {
-   title = w.Title;
-   body = string.Join(" ", FindAll<TextBlock>(w).Select(t => t.Text));
-   ClickButton(FindButton(w, "OK"));
-  };
-  using (var f = new Fauna()) {
-   var handle = f.Handle;
-   f.Show();
-   Pump(30);
-   Assert(GetMember(f, "engine") == null && GetMember(f, "reader") == null, "Fauna DialogTestMode must not start reader");
-   var filterBtn = f.Controls.OfType<Forms.Button>().FirstOrDefault(b => b.Text == "Espécies");
-   Assert(filterBtn != null, "Fauna Espécies button not found");
-   filterBtn.PerformClick(); // opens inline species list; button text becomes "Aplicar"
-   using (new FileStream(faunaPrefs, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
-    filterBtn.PerformClick(); // tries to save -> triggers IOException -> WPF notice
-   }
-   Assert(title == "GeoScan · Fauna" && body != null && body.Contains("Erro salvando seleção."), "Expected Fauna WPF save error notice, got " + title + " / " + body);
-   f.Close();
-  }
-  WpfDialogs.OnDialogOpened = null;
-  Console.WriteLine("PASS standalone Fauna WPF save error notice");
- }
-
  static void TestUnifiedHostLifecycle() {
   var prefsDir = Path.Combine(Session.DataRoot, "GeoScan");
   Directory.CreateDirectory(prefsDir);
@@ -628,7 +399,6 @@ static class DialogTests {
    u.Show();
    Assert(WaitUntil(() => u.IsLoaded), "Unified host lifecycle window did not load");
    Pump(30);
-   var unusedHandle = embeddedRadar.Handle;
    embeddedRadar.Close();
    Assert(WaitUntil(() => !u.IsLoaded), "Closing embedded Radar must close Unified without second prompt");
   } finally {
@@ -646,11 +416,8 @@ static class DialogTests {
   WpfDialogs.DialogTestMode = true;
   try {
    TestConfirmDefaultAndButtons();
-   TestStandaloneOreSelectorLifecycle();
-   TestStandaloneWorldProfileAndImport();
    TestUnifiedExitNoticesAndModalFlow();
    TestUnifiedHostLifecycle();
-   TestStandaloneFaunaSaveErrorNotice();
    TestSessionErrorNotice();
    Console.WriteLine("PASS all WPF dialog STA regression tests");
   } finally {

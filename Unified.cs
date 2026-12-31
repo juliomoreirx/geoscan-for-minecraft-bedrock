@@ -19,9 +19,7 @@ using Forms=System.Windows.Forms;
 
 partial class Radar {
  internal static Radar Embed(Process game){
-  var r=new Radar(game,0,0,0,true,true);
-  r.embedded=true;r.TopMost=false;r.ShowInTaskbar=false;r.TopLevel=false;
-  return r;
+  return new Radar(game);
  }
  internal string StatusText {get{return health.State;}}
  internal bool HudOn {get{return micro!=null;}}
@@ -255,7 +253,7 @@ partial class Unified : Window {
  Unified(Process game){
   ShowActivated=false;
   radar=Radar.Embed(game);
-  fauna=new Fauna{embedded=true,TopLevel=false,ShowInTaskbar=false};
+  fauna=new Fauna();
   Title=Session.Portable?"GeoScan 2.5.0 · Portátil":"GeoScan 2.5.0";WindowStartupLocation=WindowStartupLocation.CenterScreen;
   ResizeMode=ResizeMode.CanMinimize;SizeToContent=SizeToContent.Height;
   Background=Ink("061216");FontFamily=new FontFamily("Segoe UI");
@@ -363,14 +361,14 @@ partial class Unified : Window {
 #if GEOSCAN_VERIFY
    if(WpfDialogs.DialogTestMode)return;
 #endif
-   if(OptedIn("voz"))StartVoice();radar.StartPanel();fauna.StartPanel();RestoreLayout();timer.Start();
+   if(OptedIn("voz"))StartVoice();radar.StartPanel(this);fauna.StartPanel();RestoreLayout();timer.Start();
    if(!File.Exists(Preference("inicio-v1")))Dispatcher.BeginInvoke(new Action(Guide));
 #if PREVIEW
    radar.SwitchHud();
 #endif
   };
   timer.Tick+=(o,e)=>Tick();
-  radar.FormClosed+=(o,e)=>{if(!ending){ending=true;Dispatcher.BeginInvoke(new Action(()=>{WpfDialogs.CloseOwned(this);if(IsLoaded)Close();}));}};
+  radar.Closed+=(o,e)=>{if(!ending){ending=true;Dispatcher.BeginInvoke(new Action(()=>{WpfDialogs.CloseOwned(this);if(IsLoaded)Close();}));}};
   Closing+=(o,e)=>{
    if(!ending&&!ConfirmExit(this)){e.Cancel=true;return;}
    StopVoice();
@@ -392,8 +390,6 @@ partial class Unified : Window {
    if(Process.GetProcessesByName("GeoScanFauna").Length>0||Process.GetProcessesByName("GeoScan").Length>1){
     MessageBox.Show("Encerre os painéis antigos antes de abrir a janela unificada.");return;
    }
-   Environment.SetEnvironmentVariable("GEOSCAN_LEGACY",null);
-   Forms.Application.EnableVisualStyles();
    var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
    app.Startup+=delegate{WaitForGame(app);};
    app.Run();

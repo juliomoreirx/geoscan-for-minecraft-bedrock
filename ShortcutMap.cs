@@ -49,7 +49,7 @@ partial class Radar {
   if(askingExit)return;
   askingExit=true;
   try{
-   if(WpfDialogs.Confirm("Encerrar o GeoScan? O Minecraft continuará aberto.","GeoScan",win32Owner:IsHandleCreated&&Visible?Handle:IntPtr.Zero,topmost:TopMost)&&!IsDisposed)Close();
+   if(WpfDialogs.Confirm("Encerrar o GeoScan? O Minecraft continuará aberto.","GeoScan")&&!IsDisposed)Close();
   }finally{askingExit=false;}
  }
 }

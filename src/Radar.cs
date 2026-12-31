@@ -3,11 +3,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 
 class WardenPulse : IDisposable {
  readonly string path;
@@ -83,16 +84,17 @@ class WardenPulse : IDisposable {
  public void Dispose(){for(int i=0;i<3;i++){if(tones[i]!=null)tones[i].Dispose();if(waves[i]!=null)waves[i].Dispose();}if(lostTone!=null)lostTone.Dispose();if(lostWave!=null)lostWave.Dispose();}
 }
 
-partial class Radar:Form {
+partial class Radar : IDisposable {
  readonly Health health=new Health();
  internal Action AlertChanged=null;
+ internal event EventHandler Closed;
  LossGate gate {get{return session.gate;}}
  readonly LossWatch watch=new LossWatch();
  long threatSeen=-60000;
  // Drops live readings only. The world profile survives short gaps.
  void ClearReading(){
   if(data.Count>0||places!=null)gate.Lost(soundClock.ElapsedMilliseconds);
-  data.Clear();threat=null;warningLevel=0;IndexSites();chosen=null;recovery.last=null;compass.Update(null);drops=new Drops();Invalidate();
+  data.Clear();threat=null;warningLevel=0;IndexSites();chosen=null;recovery.last=null;compass.Update(null);drops=new Drops();
   if(AlertChanged!=null)AlertChanged();
  }
 
@@ -100,11 +102,10 @@ partial class Radar:Form {
  List<Landmark> sites=new List<Landmark>(),targets=new List<Landmark>();
  Landmark chosen,core,shrieker,sensor;
  int chestCount;
- void ToggleSites(){showSites=!showSites;Invalidate();}
+ void ToggleSites(){showSites=!showSites;}
  void NextSite(){
   showSites=true;
   if(targets.Count>0)chosen=targets[(targets.IndexOf(chosen)+1)%targets.Count];
-  Invalidate();
  }
  void IndexSites(){
   sites=Landmark.Read(data);
@@ -117,53 +118,28 @@ partial class Radar:Form {
   chosen=old==null?null:targets.Find(q=>q.type==old.type&&q.Near(old,0));
   if(chosen==null&&targets.Count>0)chosen=targets[0];
  }
- void PaintSites(Graphics g,string[] p,double heading,Color mint,Color muted){
-  var amber=Color.FromArgb(255,194,93);
-  LabelAt(g,"BAÚS   "+chestCount+"    /    160 m",158,45,12,mint,true);
-  LabelAt(g,core==null?"Cidade sem confirmação":"Ardósia reforçada detectada",158,65,12,core==null?muted:mint);
-  if(p==null||chosen==null)LabelAt(g,p==null?"Aguardando posição":"Sem alvo nos dados lidos",158,100,13,Color.White);
-  else{
-   var b=chosen.pos;
-   bool spawner=sites.Exists(q=>q.type=="mob_spawner"&&q.Near(chosen,6));
-   string tag=chosen.type=="trapped_chest"?"Baú armadilha":chosen.chest?"Baú":"Ardósia reforçada";
-   LabelAt(g,tag+"   "+(targets.IndexOf(chosen)+1)+"/"+targets.Count+"    "+chosen.range.ToString("0.0")+" m",158,88,13,Color.White,true);
-   LabelAt(g,"X "+b[0]+"    Y "+b[1]+"    Z "+b[2],158,109,14,mint,true);
-   LabelAt(g,spawner?"Gerador a até 6 m":chosen.chest?"Conteúdo desconhecido":"Possível Cidade Ancestral",158,133,12,amber);
-   var here=Trail.Block(p);
-   LabelAt(g,Trail.Offset(b[0]-here[0],b[2]-here[2]),158,155,12,Color.White);
-   foreach(var s in targets){
-    if(s==chosen||s.range>40)continue;
-    double dx=s.pos[0]+.5-N(p[1]),dz=s.pos[2]+.5-N(p[3]),t=Target.Bearing(dx,dz,heading);
-    double r=14+47*Math.Sqrt(Math.Sqrt(dx*dx+dz*dz)/40);
-    g.FillEllipse(Brushes.Gold,78+(float)(Math.Sin(t)*r),112-(float)(Math.Cos(t)*r),6,6);
-   }
-  }
-  if(shrieker!=null)LabelAt(g,"Gritador   "+shrieker.range.ToString("0.0")+" m   ·   Y "+shrieker.pos[1],158,184,12,amber,true);
-  if(sensor!=null)LabelAt(g,"Sensor     "+sensor.range.ToString("0.0")+" m   ·   Y "+sensor.pos[1],158,204,12,muted);
-  LabelAt(g,shortcuts.Hint('N')+"  Próximo",14,195,11,mint,true);
-  LabelAt(g,shortcuts.Hint('C')+"  Voltar",14,214,11,muted);
- }
 
  readonly WardenPulse pulse=new WardenPulse(Path.Combine(prefsDir,"warden-som.txt"));
- readonly Timer soundTimer=new Timer{Interval=40};
+ readonly Dispatcher dispatcher=Dispatcher.CurrentDispatcher;
+ readonly DispatcherTimer soundTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(40)};
+ readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(160)};
  readonly Stopwatch soundClock=Stopwatch.StartNew();
- bool soundKey;
- void ToggleSound(){pulse.Toggle();if(AlertChanged!=null)AlertChanged();Invalidate();}
+ void ToggleSound(){pulse.Toggle();if(AlertChanged!=null)AlertChanged();}
 
  WardenAlert threat;
  int warningLevel;
  readonly Stopwatch lastWarning=new Stopwatch();
  readonly AlertQueue alerts=new AlertQueue();
  long nextNotice;
- void Notify(string key,int priority,string title,string message,ToolTipIcon icon){
+ void Notify(string key,int priority,string title,string message,Forms.ToolTipIcon icon){
   alerts.Add(key,priority,soundClock.ElapsedMilliseconds+12000,
-   ()=>tray.ShowBalloonTip(4000,title,message,icon));
+   ()=>{if(tray!=null)tray.ShowBalloonTip(4000,title,message,icon);});
   if(priority>=2){alerts.Dispatch(soundClock.ElapsedMilliseconds);nextNotice=soundClock.ElapsedMilliseconds+4500;}
  }
  void SignalLost(){
   pulse.Lost();
   if(tray!=null)Notify("sinal",3,"Warden sem monitoramento",
-   soundClock.ElapsedMilliseconds-threatSeen<30000?"O sinal caiu com um Warden detectado há pouco. Ele pode continuar por perto.":"O silêncio agora não indica segurança.",ToolTipIcon.Warning);
+   soundClock.ElapsedMilliseconds-threatSeen<30000?"O sinal caiu com um Warden detectado há pouco. Ele pode continuar por perto.":"O silêncio agora não indica segurança.",Forms.ToolTipIcon.Warning);
   if(AlertChanged!=null)AlertChanged();
  }
  void UpdateWarden(){
@@ -178,37 +154,7 @@ partial class Radar:Form {
   if(!pulse.Enabled||threat.Level<2||threat.Level<=warningLevel||tray==null)return;
   if(lastWarning.IsRunning&&lastWarning.ElapsedMilliseconds<10000&&threat.Level<3)return;
   warningLevel=threat.Level;lastWarning.Restart();
-  Notify("warden",threat.Level,"Warden a "+threat.range.ToString("0.0")+" m",threat.Direction+"   •   Y "+threat.y,ToolTipIcon.Warning);
- }
- void PaintWarden(Graphics g,bool player,bool indexed){
-  var w=player?threat:null;
-  Color ink=w==null?Color.FromArgb(139,170,180):w.Level==3?Color.FromArgb(255,107,107):w.Level==2?Color.FromArgb(255,192,87):Color.FromArgb(139,213,252);
-  using(var bg=new SolidBrush(Color.FromArgb(24,ink)))g.FillRectangle(bg,10,270,402,43);
-  using(var brush=new SolidBrush(ink)){
-   g.FillEllipse(brush,18,281,7,7);
-   LabelAt(g,"WARDEN",30,276,12,ink,true);
-   LabelAt(g,(soundKey?shortcuts.Hint('S',false)+" · ":"")+(pulse.Failed?"ERRO":pulse.Enabled?"SOM ON":"MUDO"),315,293,11,pulse.Enabled?ink:Color.Silver,true);
-   if(!health.Monitored){
-    LabelAt(g,"NÃO MONITORADO",103,276,12,Color.Orange,true);
-    LabelAt(g,(Session.Replay?"Replay":health.State)+" · "+health.Detail,18,293,11,Color.White);return;
-   }
-   if(w==null){
-    LabelAt(g,!player?"Sem sinal do jogador":!indexed?"Localizando entidades…":"Ao vivo · sem detecção",103,276,12,ink);
-    LabelAt(g,"Somente entidades carregadas pelo jogo",18,293,11,ink);return;
-   }
-   LabelAt(g,w.range.ToString("0.0")+" m",101,274,15,ink,true);
-   LabelAt(g,w.Direction,193,276,13,Color.White,true);
-   LabelAt(g,w.Level==3?"PERIGO":w.Level==2?"ATENÇÃO":"DETECTADO",315,276,12,ink,true);
-   LabelAt(g,"X "+w.x+"    Y "+w.y+"    Z "+w.z,17,293,12,Color.White);
-   LabelAt(g,Math.Abs(w.dy)<.5?"Mesma altura":Math.Abs(w.dy).ToString("0.0")+" m "+(w.dy>0?"acima":"abaixo"),193,293,12,ink);
-   if(w.dx*w.dx+w.dz*w.dz>=.25){
-    double r=14+47*Math.Sqrt(Math.Min(1,Math.Sqrt(w.dx*w.dx+w.dz*w.dz)/40));
-    float u=81+(float)(r*Math.Sin(w.angle)),v=115-(float)(r*Math.Cos(w.angle));
-    g.FillEllipse(Brushes.Black,u-8,v-8,16,16);
-    using(var pen=new Pen(ink,2))g.DrawEllipse(pen,u-8,v-8,16,16);
-    LabelAt(g,"W",u-7,v-8,11,ink,true);
-   }
-  }
+  Notify("warden",threat.Level,"Warden a "+threat.range.ToString("0.0")+" m",threat.Direction+"   •   Y "+threat.y,Forms.ToolTipIcon.Warning);
  }
 
  CompassPoint compass {get{return session.compass;}}
@@ -217,15 +163,14 @@ partial class Radar:Form {
  Recovery recovery {get{return session.recovery;}}
  bool showDrops;
  Drops drops=new Drops();
- void ToggleDrops(){if(Discreet)return;showSites=false;showDrops=!showDrops;Invalidate();}
- void ToggleRecovery(){ClearDestination();showSites=false;showDrops=false;recovery.active=(manualView&&compass.point!=null)||!recovery.active;manualView=recovery.active&&compass.point==null&&recovery.target!=null;Invalidate();}
- void MarkRecovery(){ClearDestination();showSites=false;showDrops=false;manualView=true;recovery.Save(recovery.last,DateTime.UtcNow,true);Invalidate();}
+ void ToggleDrops(){if(Discreet)return;showSites=false;showDrops=!showDrops;}
+ void ToggleRecovery(){ClearDestination();showSites=false;showDrops=false;recovery.active=(manualView&&compass.point!=null)||!recovery.active;manualView=recovery.active&&compass.point==null&&recovery.target!=null;}
+ void MarkRecovery(){ClearDestination();showSites=false;showDrops=false;manualView=true;recovery.Save(recovery.last,DateTime.UtcNow,true);}
 
  Trail trail {get{return session.trail;}}
  bool showTrail;
  bool returnHome {get{return session.returnHome;}set{session.returnHome=value;}}
  internal bool Returning {get{return returnHome&&trail.home!=null&&!showSites&&!showDrops&&!recovery.active;}}
- System.Windows.Window selector;
  readonly MiningState mining=new MiningState();
  internal int selected {get{return mining.Selected;}}
  int filter {get{return mining.Filter;}}
@@ -237,10 +182,6 @@ partial class Radar:Form {
 #endif
  }}
  static string prefs {get{return Path.Combine(prefsDir,"minerios.txt");}}
- static string posPrefs {get{return Path.Combine(prefsDir,"posicao.txt");}}
- static string modePrefs {get{return Path.Combine(prefsDir,"modo.txt");}}
- static string topPrefs {get{return Path.Combine(prefsDir,"topo.txt");}}
- bool EnabledOre(int i){return mining.Enabled(i);}
  void LoadSelection(){
   try{
    var path=File.Exists(prefs+".v1")?prefs+".v1":prefs;
@@ -249,7 +190,7 @@ partial class Radar:Form {
   }catch(InvalidDataException){}catch(IOException){}catch(UnauthorizedAccessException){}
  }
  internal void SelectOres(int mask){
-  mining.Select(mask);showTrail=returnHome=false;Invalidate();
+  mining.Select(mask);showTrail=returnHome=false;
  }
  void SaveSelection(System.Windows.Window owner=null){
   try{
@@ -259,17 +200,11 @@ partial class Radar:Form {
    ShowNotice("Filtro aplicado só nesta sessão. "+ex.Message,"GeoScan",owner);
   }
  }
- static Color DotColor(int k){return ColorTranslator.FromHtml("#"+colors[k]);}
- static Color Ink(int k){return k==3?Color.FromArgb(218,225,231):k==4?Color.FromArgb(227,168,118):DotColor(k);}
- static void Dot(Graphics g,int k,float x,float y,float d){
-  using(var brush=new SolidBrush(DotColor(k)))g.FillEllipse(brush,x,y,d,d);
-  if(k==3)using(var pen=new Pen(Color.FromArgb(211,222,228),1.25f))g.DrawEllipse(pen,x,y,d,d);
- }
  internal Action UiFilters=null,UiCommands=null,UiExit=null;
  internal Action<string,string,System.Windows.Window> UiNotice=null;
  void ShowNotice(string message,string title="GeoScan",System.Windows.Window owner=null){
   if(UiNotice!=null){UiNotice(message,title,owner);return;}
-  WpfDialogs.Notice(message,title,wpfOwner:owner,win32Owner:owner==null&&IsHandleCreated&&Visible?Handle:IntPtr.Zero,topmost:owner==null&&TopMost);
+  WpfDialogs.Notice(message,title,wpfOwner:owner);
  }
  internal bool Discreet;
  internal static List<string[]> SafeRows(List<string[]> rows){
@@ -280,32 +215,11 @@ partial class Radar:Form {
   if(enabled){
    data=SafeRows(data);drops=new Drops();showDrops=false;mining.ClearFilter();
   }
-  UpdateMicro();Invalidate();
+  UpdateMicro();
  }
  void OpenSelector(){
   if(Discreet)return;
-  if(UiFilters!=null){UiFilters();return;}
-  if(selector!=null){WpfDialogs.ActivateWindow(selector);return;}
-  var w=selector=WpfDialogs.CreateFilterWindow(
-   "GeoScan | Minérios","Minérios no radar",
-   labels,EnabledOre,
-   (values,win)=>{
-    int mask=0;for(int i=0;i<values.Length;i++)if(values[i])mask|=1<<i;
-    if(mask==0)return;
-    SelectOres(mask);SaveSelection(win);win.Close();
-   },
-   requireOne:true,
-   dotColors:colors,
-   showCount:true,
-   columns:2,
-   width:420,
-   win32Owner:detached&&IsHandleCreated&&Visible?Handle:IntPtr.Zero,
-   topmost:true,
-   modeless:true,
-   anchorBounds:detached?new Rectangle(Location,Size):(Rectangle?)null,
-   workingArea:detached?Screen.FromControl(this).WorkingArea:(Rectangle?)null);
-  w.Closed+=(o,e)=>{selector=null;};
-  w.Show();w.Activate();
+  if(UiFilters!=null)UiFilters();
  }
  internal static List<string[]> Nearest(List<string[]> sample,int mask=1023){
   return MiningState.Nearest(sample,mask);
@@ -313,135 +227,92 @@ partial class Radar:Form {
  internal void NextFilter(){
   if(Discreet)return;
   mining.NextFilter();
-  showTrail=returnHome=false;Invalidate();
+  showTrail=returnHome=false;
  }
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
- [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Box b);
  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Box b);
- [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h,ref Point p);
  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
- [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
- [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
  struct Box {public int l,t,r,b;}
- static readonly bool inspect=Environment.GetEnvironmentVariable("GEOSCAN_INSPECT")=="1";
- internal bool embedded=false;
- bool detached,explicitPos,keepOnTop=true,dragging;
- Point dragOffset;
- int painted, signals;
  readonly Process game;
  EngineClient engine;
- volatile Process reader;
- int retryDelay=2;
- readonly Stopwatch retryClock=new Stopwatch();
+ IDisposable replay;
  readonly Stopwatch arrival=new Stopwatch();
  bool away;
  void StopReader(){
+  if(replay!=null){replay.Dispose();replay=null;}
   if(engine!=null){engine.Dispose();engine=null;}
-  var old=reader;reader=null;
-  data.Clear();Invalidate();
-  if(old==null)return;
-  try{if(!old.HasExited)old.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
-  old.Dispose();
+  data.Clear();
  }
- void Retry(){
-  StopReader();health.Set(Health.Lost,"Leitor desconectado");ClearReading();retryClock.Restart();
- }
- readonly Timer timer=new Timer();
  bool exitKey;
- System.Threading.EventWaitHandle reopen;
- NotifyIcon tray;
- ContextMenuStrip BuildMenu(){
-  var menu=new ContextMenuStrip();
-  var filterItem=new ToolStripMenuItem("Selecionar minérios ("+shortcuts.Hint('F')+")",null,(o,e)=>OpenSelector());
-  var trailItem=new ToolStripMenuItem("Histórico / Radar ("+shortcuts.Hint('H')+")",null,(o,e)=>{showSites=false;showDrops=false;recovery.active=false;ClearDestination();returnHome=false;showTrail=!showTrail;Invalidate();});
-  var homeItem=new ToolStripMenuItem("Marcar base ("+shortcuts.Hint('B')+")",null,(o,e)=>ToggleHomeNow());
-  var focusItem=new ToolStripMenuItem("Alternar foco ("+shortcuts.Hint('M')+")",null,(o,e)=>NextFilter());
-  var externalItem=new ToolStripMenuItem("Janela externa (fora do Minecraft)",null,(o,e)=>SetDetached(!detached));
-  var monitorItem=new ToolStripMenuItem("Mover para outro monitor",null,(o,e)=>{if(!detached)SetDetached(true);MoveToNextMonitor();});
-  var topItem=new ToolStripMenuItem("Sempre no topo",null,(o,e)=>{keepOnTop=!keepOnTop;SaveKeepOnTop();if(detached)TopMost=keepOnTop;});
-  var exitItem=new ToolStripMenuItem("Encerrar GeoScan ("+shortcuts.Hint('G')+")",null,(o,e)=>AskExit());
-  menu.Items.AddRange(new ToolStripItem[]{filterItem,trailItem,homeItem,focusItem,new ToolStripSeparator(),externalItem,monitorItem,topItem,new ToolStripSeparator(),exitItem});
-  menu.Items.Insert(3,new ToolStripMenuItem("Retorno aos itens ("+shortcuts.Hint('D')+")",null,(o,e)=>ToggleRecovery()));
-  menu.Items.Insert(4,new ToolStripMenuItem("Salvar último ponto para retorno ("+shortcuts.Hint('R')+")",null,(o,e)=>MarkRecovery()));
-  menu.Items.Insert(3,new ToolStripMenuItem("Drops no chão ("+shortcuts.Hint('L')+")",null,(o,e)=>ToggleDrops()));
-  var soundItem=new ToolStripMenuItem("Som do Warden",null,(o,e)=>ToggleSound());
-  menu.Items.Insert(0,soundItem);
-  menu.Items.Insert(1,new ToolStripMenuItem("Baús e Cidade Ancestral ("+shortcuts.Hint('C')+")",null,(o,e)=>ToggleSites()));
-  menu.Items.Insert(2,new ToolStripMenuItem("Próximo alvo ("+shortcuts.Hint('N')+")",null,(o,e)=>NextSite()));
-  menu.Opening+=(o,e)=>{
-   soundItem.Checked=pulse.Enabled;soundItem.Text=(pulse.Failed?"Som do Warden · erro":"Som do Warden")+(soundKey?" ("+shortcuts.Hint('S')+")":"");
-   trailItem.Checked=showTrail;
-   homeItem.Text=trail.home!=null?"Limpar base ("+shortcuts.Hint('B')+")":"Marcar base ("+shortcuts.Hint('B')+")";
-   externalItem.Visible=monitorItem.Visible=topItem.Visible=!embedded;
-   externalItem.Checked=detached;
-   monitorItem.Enabled=Screen.AllScreens.Length>1;
-   topItem.Checked=keepOnTop;
-   topItem.Enabled=detached;
-  };
-  var saved=menu.Items.Add("Ver ponto manual salvo",null,(o,e)=>{showSites=showDrops=false;manualView=recovery.active=true;Invalidate();});
-  menu.Opening+=(o,e)=>saved.Enabled=recovery.target!=null;
-  var compact=new ToolStripMenuItem("Micro HUD sobre o jogo",null,(o,e)=>{
-   if(micro==null){micro=new MicroHud();UpdateMicro();}
-   else{micro.Close();micro=null;}
-  });
-  menu.Items.Insert(0,compact);
-  menu.Opening+=(o,e)=>compact.Checked=micro!=null;
-  AddWorldMenu(menu);
-  return menu;
+ Forms.NotifyIcon tray;
+ Icon trayIcon;
+ static Icon LoadTrayIcon(){
+  using(var stream=typeof(Radar).Assembly.GetManifestResourceStream("GeoScan.ico")){
+   if(stream!=null)return new Icon(stream);
+  }
+  return SystemIcons.Information;
  }
  void ShowTray(){
-  tray=new NotifyIcon{Icon=this.Icon,Text="GeoScan | Radar ativo",ContextMenuStrip=embedded?null:BuildMenu(),Visible=true};
-  if(embedded)tray.MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Right&&UiCommands!=null)UiCommands();};
+  trayIcon=LoadTrayIcon();
+  tray=new Forms.NotifyIcon{Icon=trayIcon,Text="GeoScan | Radar ativo",Visible=true};
+  tray.MouseClick+=(o,e)=>{if(e.Button==Forms.MouseButtons.Right&&UiCommands!=null)UiCommands();};
   tray.DoubleClick+=(o,e)=>OpenSelector();
-  if(shortcuts.Error!=null)Notify("config",1,"GeoScan",shortcuts.Error,ToolTipIcon.Warning);
-  if(!exitKey)Notify("shortcut",1,"GeoScan ativo","Atalho de saída ocupado. Use este ícone para encerrar.",ToolTipIcon.Info);
+  if(shortcuts.Error!=null)Notify("config",1,"GeoScan",shortcuts.Error,Forms.ToolTipIcon.Warning);
+  if(!exitKey)Notify("shortcut",1,"GeoScan ativo","Atalho de saída ocupado. Use este ícone para encerrar.",Forms.ToolTipIcon.Info);
  }
- protected override void OnFormClosed(FormClosedEventArgs e){
-  if(tray!=null){
-   tray.Visible=false;if(tray.ContextMenuStrip!=null)tray.ContextMenuStrip.Dispose();tray.Dispose();
-  }
-  if(ContextMenuStrip!=null){
-   var m=ContextMenuStrip;ContextMenuStrip=null;m.Dispose();
-  }
-  if(micro!=null){micro.Close();micro=null;}
-  soundTimer.Dispose();pulse.Dispose();
-  base.OnFormClosed(e);
- }
- readonly int x,y;
  readonly Stopwatch age=Stopwatch.StartNew();
-
  List<string[]> data=new List<string[]>();
  volatile bool closing;
- protected override bool ShowWithoutActivation {get{return !detached;}}
- protected override CreateParams CreateParams {get{var c=base.CreateParams;if(!detached)c.ExStyle|=inspect?0x08000000:0x080800A0;return c;}}
+ bool disposed;
+ internal bool IsDisposed {get{return disposed;}}
+ HwndSource hotkeySource;
+ IntPtr hotkeyHwnd;
+ void AttachHost(System.Windows.Window host){
+  if(host==null)return;
+  var hwnd=new WindowInteropHelper(host).Handle;
+  if(hwnd==IntPtr.Zero)return;
+  var source=HwndSource.FromHwnd(hwnd);
+  if(source==null)return;
+  hotkeyHwnd=hwnd;
+  hotkeySource=source;
+  hotkeySource.AddHook(HotkeyHook);
+  RegisterHotKeys();
+ }
  void RegisterHotKeys(){
-  if(Session.Replay||!IsHandleCreated)return;
+  if(Session.Replay||hotkeyHwnd==IntPtr.Zero)return;
   for(int id=1;id<=11;id++){
-   bool ok=RegisterHotKey(Handle,id,0x4006,shortcuts[id]);
+   bool ok=RegisterHotKey(hotkeyHwnd,id,0x4006,shortcuts[id]);
    shortcuts.Registered(id,ok);
-   if(id==9)soundKey=ok;
    if(id==1)exitKey=ok;
   }
  }
  void UnregisterHotKeys(){
-  if(Session.Replay||!IsHandleCreated)return;
-  for(int id=1;id<=11;id++)UnregisterHotKey(Handle,id);
+  if(Session.Replay||hotkeyHwnd==IntPtr.Zero)return;
+  for(int id=1;id<=11;id++)UnregisterHotKey(hotkeyHwnd,id);
  }
- protected override void OnHandleCreated(EventArgs e){
-  base.OnHandleCreated(e);
-#if GEOSCAN_VERIFY
-  if(WpfDialogs.DialogTestMode)return;
-#endif
-  RegisterHotKeys();
- }
- protected override void OnHandleDestroyed(EventArgs e){
-#if GEOSCAN_VERIFY
-  if(!WpfDialogs.DialogTestMode)UnregisterHotKeys();
-#else
-  UnregisterHotKeys();
-#endif
-  base.OnHandleDestroyed(e);
+ IntPtr HotkeyHook(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){
+  if(msg!=0x312)return IntPtr.Zero;
+  int id=wParam.ToInt32();
+  if(id<1||id>11)return IntPtr.Zero;
+  handled=true;
+  if(id==10)ToggleSites();
+  else if(id==11)NextSite();
+  else if(id==9)ToggleSound();
+  else if(id==8)ToggleDrops();
+  else if(id==6)ToggleRecovery();
+  else if(id==7)MarkRecovery();
+  else if(id==1)AskExit();
+  else if(id==2){
+   showSites=false;showDrops=false;recovery.active=false;ClearDestination();returnHome=false;showTrail=!showTrail;
+  }else if(id==3){
+   ToggleHomeNow();
+  }else if(id==4){
+   NextFilter();
+  }else if(id==5){
+   OpenSelector();
+  }
+  return IntPtr.Zero;
  }
  void ToggleHomeNow(){
   away=false;arrival.Reset();
@@ -451,30 +322,6 @@ partial class Radar:Form {
   try{if(places!=null)places.SaveHome(trail.home);}
   catch(Exception ex){trail.home=old;ShowNotice(ex.Message,"Falha ao salvar base");}
   if(trail.home==null)returnHome=false;
-  Invalidate();
- }
- protected override void WndProc(ref Message m){
-  if(m.Msg==0x312){
-   bool active=detached||GetForegroundWindow()==game.MainWindowHandle;
-   if(m.WParam.ToInt32()==10&&active)ToggleSites();
-   else if(m.WParam.ToInt32()==11&&active)NextSite();
-   else if(m.WParam.ToInt32()==9)ToggleSound();
-   else if(m.WParam.ToInt32()==8&&active)ToggleDrops();
-   else if(m.WParam.ToInt32()==6&&active)ToggleRecovery();
-   else if(m.WParam.ToInt32()==7&&active)MarkRecovery();
-   else if(m.WParam.ToInt32()==1)AskExit();
-   else if(m.WParam.ToInt32()==2&&active){
-    showSites=false;showDrops=false;recovery.active=false;ClearDestination();returnHome=false;showTrail=!showTrail;Invalidate();
-   }else if(m.WParam.ToInt32()==3&&active){
-    ToggleHomeNow();
-   }else if(m.WParam.ToInt32()==4&&active){
-    NextFilter();
-   }else if(m.WParam.ToInt32()==5&&active){
-    OpenSelector();
-   }
-   return;
-  }
-  base.WndProc(ref m);
  }
  internal void Sample(List<string[]> ready){
   var frame=String.Join("|",ready.ConvertAll(r=>String.Join(",",r)));
@@ -491,7 +338,7 @@ partial class Radar:Form {
   data=ready;age.Restart();UpdateWarden();
   if(threat!=null||hadThreat){
    if(AlertChanged!=null)AlertChanged();
-   if(threat!=null&&soundTimer.Enabled)pulse.Tick(soundClock.ElapsedMilliseconds,threat.range,(engine!=null||reader!=null)&&health.Fresh,threat.angle);
+   if(threat!=null&&soundTimer.IsEnabled)pulse.Tick(soundClock.ElapsedMilliseconds,threat.range,engine!=null&&health.Fresh,threat.angle);
    UpdateMicro();
   }
   IndexSites();
@@ -502,7 +349,6 @@ partial class Radar:Form {
   if(player!=null){var loc=Trail.Block(player);MoveRoute(loc,died);drops.Update(ready,loc,recovery.last);
    recovery.last=loc;}
   if(player!=null){
-   retryDelay=2;
    if(trail.home!=null){
     var b=Trail.Block(player);
     bool here=b[0]==trail.home[0]&&b[1]==trail.home[1]&&b[2]==trail.home[2];
@@ -516,76 +362,19 @@ partial class Radar:Form {
     away=!here;
    }
   }
-  Invalidate();
  }
- void StartReader(int cycles){
-  retryClock.Reset();age.Restart();
+ void StartReader(){
+  age.Restart();
   if(!health.Check(game)){ClearReading();return;}
-  if(cycles==0&&EngineClient.Enabled){
-   engine=new EngineClient(game,this,"radar",line=>{
-    var rows=new List<string[]>();
-    if(line!="")foreach(string row in line.Split('|'))rows.Add(row.Split(','));
-    Sample(rows);
-   },Discontinuity);
-   return;
-  }
-  var worker=reader=new Process();
-  var pending=new List<string[]>();
-  worker.StartInfo=new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"locator.exe"),game.Id+" "+(cycles>0?cycles.ToString():"live"));
-  worker.StartInfo.UseShellExecute=false;worker.StartInfo.CreateNoWindow=true;worker.StartInfo.RedirectStandardOutput=true;
-  worker.OutputDataReceived+=(o,e)=>{
-   if(e.Data==null||closing||worker!=reader)return;
-   string[] r=e.Data.Split(',');
-   if(r[0]=="reindex"||r[0]=="unavailable")pending.Clear();
-   else if(r[0]=="site"||r[0]=="warden"||r[0]=="death"||r[0]=="drop"||r[0]=="loot_ready"||r[0]=="angles"||r[0]=="player"||r[0]=="sections"||r[0]=="validation"||r[0].StartsWith("minecraft:"))pending.Add(r);
-   else if(r[0]!="elapsed_us")return;
-   if(r[0]=="reindex"||r[0]=="elapsed_us"||r[0]=="unavailable"){
-    if(r[0]=="elapsed_us" && Environment.GetEnvironmentVariable("GEOSCAN_WALK")=="1")
-      try{File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"walk.txt"),DateTime.UtcNow.ToString("O")+"|"+String.Join("|",pending.ConvertAll(v=>String.Join(",",v)))+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}
-    var ready=pending;pending=new List<string[]>();
-    try{BeginInvoke((Action)(()=>{
-     if(closing||worker!=reader)return;
-     Sample(ready);
-    }));}catch(InvalidOperationException){}
-   }
-  };
-  try{worker.Start();worker.BeginOutputReadLine();}
-  catch(System.ComponentModel.Win32Exception){Retry();}
-  catch(InvalidOperationException){Retry();}
+  engine=new EngineClient(game,dispatcher,"radar",line=>{
+   var rows=new List<string[]>();
+   if(line!="")foreach(string row in line.Split('|'))rows.Add(row.Split(','));
+   Sample(rows);
+  },Discontinuity);
  }
- Radar(Process g,int left,int top,int cycles):this(g,left,top,cycles,true,false){}
- Radar(Process g,int left,int top,int cycles,bool detachedMode,bool hasExplicitPos){
-  game=g;x=left;y=top;detached=detachedMode;explicitPos=hasExplicitPos;
-  keepOnTop=LoadKeepOnTop();
-  Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Information;
-  Text="GeoScan | Radar";FormBorderStyle=Session.Replay?FormBorderStyle.FixedSingle:FormBorderStyle.None;
-  StartPosition=FormStartPosition.Manual;ShowInTaskbar=detached||inspect;TopMost=!detached||keepOnTop;DoubleBuffered=true;
-  ClientSize=new Size(422,322);BackColor=Color.FromArgb(10,23,29);Opacity=detached?1:(inspect?1:.94);
-  if(!Session.Replay)Region=SharpPanel();ContextMenuStrip=detached?BuildMenu():null;
-  if(detached)PlaceExternal(true);else Place();
-  MouseDown+=(o,e)=>{
-   if(!embedded&&detached&&e.Button==MouseButtons.Left){dragging=true;dragOffset=e.Location;Cursor=Cursors.SizeAll;}
-  };
-  MouseMove+=(o,e)=>{
-   if(dragging){var p=Control.MousePosition;Location=new Point(p.X-dragOffset.X,p.Y-dragOffset.Y);}
-  };
-  MouseUp+=(o,e)=>{
-   if(dragging&&e.Button==MouseButtons.Left){dragging=false;Cursor=Cursors.Default;SavePosition();}
-  };
-  Shown+=(o,e)=>{
-#if GEOSCAN_VERIFY
-   if(WpfDialogs.DialogTestMode)return;
-#endif
-   if(Session.Replay){
-    Session.Play(this,line=>{var rows=new List<string[]>();if(line.Length>0)foreach(var r in line.Split('|'))rows.Add(r.Split(','));Sample(rows);});
-    return;
-   }
-   ShowTray();soundTimer.Start();
-   LoadSelection();
-   StartReader(cycles);timer.Start();
-  };
-  soundTimer.Tick+=(o,e)=>{if(!closing&&threat!=null)pulse.Tick(soundClock.ElapsedMilliseconds,threat.range,(engine!=null||reader!=null)&&health.Fresh&&data.Count>0&&age.ElapsedMilliseconds<1200,threat.angle);};
-  timer.Interval=160;
+ Radar(Process g){
+  game=g;
+  soundTimer.Tick+=(o,e)=>{if(!closing&&threat!=null)pulse.Tick(soundClock.ElapsedMilliseconds,threat.range,engine!=null&&health.Fresh&&data.Count>0&&age.ElapsedMilliseconds<1200,threat.angle);};
   timer.Tick+=(o,e)=>{
    if(game.HasExited){health.Set(Health.Lost,"Minecraft fechado");ClearReading();Close();return;}
    if(health.Expire())ClearReading();
@@ -595,397 +384,29 @@ partial class Radar:Form {
    if(threat==null&&nextNotice<=soundClock.ElapsedMilliseconds&&alerts.Dispatch(soundClock.ElapsedMilliseconds))
     nextNotice=soundClock.ElapsedMilliseconds+4500;
    if(health.State==Health.Blocked)return;
-   if(reopen!=null&&reopen.WaitOne(0))OpenSelector();
-   if(reader!=null&&(reader.HasExited||age.ElapsedMilliseconds>30000)){
-    if(cycles>0){Close();return;}
-    Retry();
-   }
-   if(engine==null&&reader==null&&retryClock.Elapsed.TotalSeconds>=retryDelay){
-    retryDelay=Math.Min(30,retryDelay*2);StartReader(cycles);
-   }
-   Place();if(age.ElapsedMilliseconds>1400&&data.Count!=0){health.Set(Health.Lost,"Amostra expirada");ClearReading();}
+   if(age.ElapsedMilliseconds>1400&&data.Count!=0){health.Set(Health.Lost,"Amostra expirada");ClearReading();}
   };
-  FormClosing+=(o,e)=>{ChangeRoute();closing=true;timer.Stop();
-#if GEOSCAN_VERIFY
-   if(!WpfDialogs.DialogTestMode)SavePosition();
-#else
-   SavePosition();
-#endif
-   if(selector!=null)selector.Close();if(Environment.GetEnvironmentVariable("GEOSCAN_TEST")=="1")File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"paint.txt"),"visible="+painted+" live="+signals+" pos="+Location);StopReader();};
  }
- static bool IsVisibleOnAnyScreen(Rectangle rect){
-  foreach(var s in Screen.AllScreens){
-   var inter=Rectangle.Intersect(s.WorkingArea,rect);
-   if(inter.Width>=60&&inter.Height>=60)return true;
-  }
-  return false;
- }
- Point ClampToScreen(Point pt){
-  var rect=new Rectangle(pt.X,pt.Y,Width,Height);
-  if(IsVisibleOnAnyScreen(rect))return pt;
-  var wa=Screen.FromPoint(pt).WorkingArea;
-  return new Point(Math.Max(wa.Left,Math.Min(wa.Right-Width,pt.X)),Math.Max(wa.Top,Math.Min(wa.Bottom-Height,pt.Y)));
- }
- static bool LoadDetachedMode(){
-  try{
-   if(File.Exists(modePrefs))return File.ReadAllText(modePrefs).Trim()!="overlay";
-  }catch(IOException){}catch(UnauthorizedAccessException){}
-  return true;
- }
- void SaveMode(){
-  try{
-   Directory.CreateDirectory(prefsDir);
-   File.WriteAllText(modePrefs,detached?"external":"overlay");
-  }catch(IOException){}catch(UnauthorizedAccessException){}
- }
- static bool LoadKeepOnTop(){
-  try{
-   if(File.Exists(topPrefs))return File.ReadAllText(topPrefs).Trim()!="0";
-  }catch(IOException){}catch(UnauthorizedAccessException){}
-  return true;
- }
- void SaveKeepOnTop(){
-  try{
-   Directory.CreateDirectory(prefsDir);
-   File.WriteAllText(topPrefs,keepOnTop?"1":"0");
-  }catch(IOException){}catch(UnauthorizedAccessException){}
- }
- bool TryLoadPosition(out Point pt){
-  pt=Point.Empty;
-  try{
-   if(!File.Exists(posPrefs))return false;
-   var parts=File.ReadAllText(posPrefs).Trim().Split(',');
-   int px,py;
-   if(parts.Length==2&&int.TryParse(parts[0],out px)&&int.TryParse(parts[1],out py)){
-    if(IsVisibleOnAnyScreen(new Rectangle(px,py,Width,Height))){pt=new Point(px,py);return true;}
-   }
-  }catch(IOException){}catch(UnauthorizedAccessException){}
-  return false;
- }
- void SavePosition(){
-  if(embedded||Session.Replay||!detached||WindowState!=FormWindowState.Normal)return;
-  if(!IsVisibleOnAnyScreen(new Rectangle(Location.X,Location.Y,Width,Height)))return;
-  try{
-   Directory.CreateDirectory(prefsDir);
-   File.WriteAllText(posPrefs,Location.X+","+Location.Y);
-  }catch(IOException){}catch(UnauthorizedAccessException){}
- }
- Point DefaultExternalPoint(){
-  Box gb=new Box();
-  bool hasGameRect=game.MainWindowHandle!=IntPtr.Zero&&GetWindowRect(game.MainWindowHandle,out gb)&&gb.r>gb.l&&gb.b>gb.t;
-  Screen gameScreen=hasGameRect?Screen.FromRectangle(Rectangle.FromLTRB(gb.l,gb.t,gb.r,gb.b)):Screen.PrimaryScreen;
-  foreach(var s in Screen.AllScreens){
-   if(!s.DeviceName.Equals(gameScreen.DeviceName,StringComparison.OrdinalIgnoreCase))
-    return new Point(s.WorkingArea.Left+32,s.WorkingArea.Top+32);
-  }
-  var wa=gameScreen.WorkingArea;
-  if(hasGameRect){
-   int cy=Math.Max(wa.Top+20,Math.Min(wa.Bottom-Height-20,gb.t+60));
-   if(gb.r+16+Width<=wa.Right)return new Point(gb.r+16,cy);
-   if(gb.l-16-Width>=wa.Left)return new Point(gb.l-16-Width,cy);
-   int cx=Math.Max(wa.Left+20,Math.Min(wa.Right-Width-20,gb.r-Width-20));
-   if(gb.b+16+Height<=wa.Bottom)return new Point(cx,gb.b+16);
-   if(gb.t-16-Height>=wa.Top)return new Point(cx,gb.t-16-Height);
-  }
-  return new Point(Math.Max(wa.Left,wa.Right-Width-24),wa.Top+60);
- }
- void PlaceExternal(bool useSaved){
-  Point target;
-  if(explicitPos){
-   target=ClampToScreen(new Point(x,y));
-  }else{
-   Point saved;
-   if(useSaved&&TryLoadPosition(out saved))target=saved;
-   else target=DefaultExternalPoint();
-  }
-  Location=target;
-  if(IsHandleCreated){
-   if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
-   if(!Visible)Visible=true;
-   TopMost=keepOnTop;
-  }
- }
- void MoveToNextMonitor(){
-  var screens=Screen.AllScreens;
-  if(screens.Length<=1)return;
-  var current=Screen.FromControl(this);
-  int idx=Array.FindIndex(screens,s=>s.DeviceName.Equals(current.DeviceName,StringComparison.OrdinalIgnoreCase));
-  var next=screens[(idx+1)%screens.Length];
-  if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
-  Location=new Point(next.WorkingArea.Left+32,next.WorkingArea.Top+32);
-  SavePosition();
- }
- void SetDetached(bool value){
-  if(detached==value)return;
-  if(detached)SavePosition();
-  detached=value;
-  SaveMode();
-  bool wantTaskbar=detached||inspect;
-  bool needRecreate=ShowInTaskbar==wantTaskbar;
-  ShowInTaskbar=wantTaskbar;
-  TopMost=!detached||keepOnTop;
-  Opacity=detached?1:(inspect?1:.94);
-  if(detached){
-   if(ContextMenuStrip==null)ContextMenuStrip=BuildMenu();
-  }else if(ContextMenuStrip!=null){
-   var m=ContextMenuStrip;ContextMenuStrip=null;m.Dispose();
-  }
-  if(IsHandleCreated&&needRecreate)RecreateHandle();
-  if(detached)PlaceExternal(true);
-  else Place();
-  Invalidate();
- }
- Region SharpPanel(){
-  using(var path=new GraphicsPath()){
-   foreach(var b in new[]{new[]{0,0,180},new[]{398,0,270},new[]{398,298,0},new[]{0,298,90}})
-    path.AddArc(b[0],b[1],24,24,b[2],90);
-   path.CloseFigure();return new Region(path);
-  }
- }
- void Place(){
-  if(detached)return;
-  var h=game.MainWindowHandle;Box b;Point pt=new Point();
-  if(!GetClientRect(h,out b)||!ClientToScreen(h,ref pt))return;
-  Location=new Point(pt.X+Math.Max(0,Math.Min(b.r-Width,x<0?b.r-Width+x:x)),pt.Y+Math.Max(0,Math.Min(b.b-Height,y)));
-  if(IsHandleCreated){
-   bool display=(GetForegroundWindow()==h||GetForegroundWindow()==Handle)&&b.r>=Width&&b.b>=Height;
-   Visible=display;
-   if(display)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x53);
-
-  }
+ internal void Close(){Dispose();}
+ public void Dispose(){
+  if(disposed)return;
+  disposed=true;
+  closing=true;
+  ChangeRoute();
+  timer.Stop();
+  soundTimer.Stop();
+  UnregisterHotKeys();
+  if(hotkeySource!=null){hotkeySource.RemoveHook(HotkeyHook);hotkeySource=null;}
+  hotkeyHwnd=IntPtr.Zero;
+  if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
+  if(trayIcon!=null){trayIcon.Dispose();trayIcon=null;}
+  if(micro!=null){micro.Close();micro=null;}
+  pulse.Dispose();
+  StopReader();
+  var handler=Closed;
+  if(handler!=null)handler(this,EventArgs.Empty);
  }
  static double N(string n){return double.Parse(n,CultureInfo.InvariantCulture);}
- void LabelAt(Graphics g,string s,float x,float y,int size,Color col,bool bold=false){
-  using(var f=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
-  using(var brush=new SolidBrush(col))g.DrawString(s,f,brush,x,y);
- }
  static string[] labels={"Diamante","Esmeralda","Ferro","Carvão","Cobre","Ouro","Lápis-lazúli","Redstone","Detritos","Quartzo"};
  static string[] colors={"61EAFF","00D883","BFC4CA","000000","B47747","FFE300","729EFF","FF6474","D19E93","F6F2FF"};
- protected override void OnPaint(PaintEventArgs e){
-  var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-  var mint=Color.FromArgb(103,239,201);var muted=Color.FromArgb(158,187,194);
-  LabelAt(g,Session.Replay?"REPLAY":Session.Recording?"● REC":embedded?"R A D A R":"G E O S C A N",14,10,14,mint,true);
-  if(health.State==Health.Blocked||health.State==Health.Lost||health.State==Health.Waiting){
-   LabelAt(g,health.State,16,70,18,Color.Orange,true);
-   LabelAt(g,health.Detail,16,105,13,Color.White);
-   LabelAt(g,shortcuts.Hint('G')+"   Encerrar",16,230,12,muted);
-   PaintWarden(g,false,false);return;
-  }
-  var a=data.Find(r=>r[0]=="angles");var p=data.Find(r=>r[0]=="player");
-  bool live=a!=null&&p!=null;
-  double heading=live?N(a[1])*Math.PI/180:Math.PI;
-  if(Visible){painted++;if(live)signals++;}
-  var dest=UsingCompass?compass.point:manualView?recovery.target:null;
-  bool guide=!UsingCompass||(compass.fresh&&compass.dimension==0);
-  var goal=showSites?(chosen==null?null:chosen.pos):showDrops?drops.goal:recovery.active?(guide?dest:null):trail.home;
-  if(goal==null||p==null)
-   LabelAt(g,live?("AZ "+a[1]+"°    /    40 m"):(p==null?(retryClock.IsRunning?"RECONECTANDO":"BUSCANDO SINAL"):"NORTE NO TOPO"),276,12,12,muted,true);
-  using(var pen=new Pen(Color.FromArgb(47,74,81))){
-   g.DrawLine(pen,16,39,406,39);g.DrawLine(pen,16,242,406,242);
-   for(int r=21;r<=63;r+=21)g.DrawEllipse(pen,81-r,115-r,2*r,2*r);
-   g.DrawLine(pen,18,115,144,115);g.DrawLine(pen,81,52,81,178);
-  }
-  if(!live && p!=null){
-   LabelAt(g,"NORTE ↑",54,36,11,Color.Gold,true);
-   using(var center=new SolidBrush(mint))g.FillEllipse(center,77,111,8,8);
-  }else if(live)using(var b=new SolidBrush(mint))g.FillPolygon(b,new[]{new Point(81,107),new Point(87,121),new Point(81,118),new Point(75,121)});
-  int layer=p==null?0:(int)Math.Floor(N(p[2]));
-  if(p!=null) LabelAt(g,"Sua camada  Y "+layer,126,9,14,mint,true);
-  if(showSites)PaintSites(g,p,heading,mint,muted);
-  else if(showDrops){
-   LabelAt(g,"DROPS NO CHÃO",158,46,12,mint,true);
-   if(goal==null||p==null)LabelAt(g,!drops.ready||p==null?"Buscando sinal…":"Sem drops carregados",158,87,13,muted);
-   else{
-    LabelAt(g,drops.best.Count+" pilha(s) em 5 m",285,47,11,muted);
-    var totals=new Dictionary<string,int>();
-    foreach(var item in drops.best){if(!totals.ContainsKey(item.Label))totals[item.Label]=0; totals[item.Label]++;}
-    int row=0;
-    foreach(var it in totals){
-     if(row==5)break;
-     string label=it.Key.Length>22?it.Key.Substring(0,21)+"…":it.Key;
-     LabelAt(g,label+"  ×"+it.Value,158,69+row*20,12,Color.White,true);row++;
-    }
-    LabelAt(g,"X "+goal[0]+"    Y "+goal[1]+"    Z "+goal[2],158,178,14,mint,true);
-    var loc=Trail.Block(p);LabelAt(g,Trail.Offset(goal[0]-loc[0],goal[2]-loc[2]),158,205,12,muted);
-   }
-   LabelAt(g,shortcuts.Hint('L')+"  Voltar",14,206,11,muted);
-  }else if(recovery.active){
-   var b=dest;
-   var c=Color.FromArgb(255,155,111);
-   LabelAt(g,UsingCompass?"ÚLTIMA MORTE":"RETORNO AOS ITENS",158,49,13,c,true);
-   if(b==null){
-    LabelAt(g,"Sem ponto salvo",158,86,14,Color.White,true);
-    LabelAt(g,shortcuts.Hint('R')+" marca o último ponto",158,122,12,muted);
-   }else{
-    LabelAt(g,UsingCompass?((compass.fresh?"RAM · ":"Anterior · ")+compass.World):(recovery.manual?"Manual":"Ponto provável")+"   "+recovery.stamp,158,74,12,muted);
-    LabelAt(g,"X "+b[0]+"    Y "+b[1]+"    Z "+b[2],158,99,14,Color.White,true);
-    if(!guide)LabelAt(g,"Confira mundo e dimensão",158,130,12,muted);
-    else if(p!=null){
-     var now=Trail.Block(p);int dy=b[1]-now[1];
-     LabelAt(g,Trail.Offset(b[0]-now[0],b[2]-now[2]),158,126,13,c,true);
-     LabelAt(g,dy==0?"Mesma camada":(dy>0?"Suba ":"Desça ")+Math.Abs(dy)+" blocos",158,150,13,Color.White);
-     if(Math.Abs(b[0]-now[0])<=2&&Math.Abs(b[2]-now[2])<=2&&Math.Abs(dy)<=2)
-      LabelAt(g,"VOCÊ CHEGOU AO PONTO",158,177,12,mint,true);
-    }
-   }
-   LabelAt(g,(UsingCompass?compass.failed:recovery.failed)?"Falha ao salvar em disco":shortcuts.Hint('D')+"   Voltar ao radar",158,211,12,muted);
-  }else if(showTrail){
-   LabelAt(g,"HISTÓRICO",158,44,10,muted,true);
-   LabelAt(g,"X",253,44,10,muted,true);
-   LabelAt(g,"Y",311,44,10,muted,true);
-   LabelAt(g,"Z",353,44,10,muted,true);
-   if(trail.points.Count==0)LabelAt(g,"Aguardando posição",158,104,13,muted);
-   for(int i=0;i<trail.points.Count;i++){
-    var b=trail.points[trail.points.Count-1-i];
-    int y=65+24*i;
-    LabelAt(g,i==0?"Último":i==1?"Anterior":i+" atrás",158,y,12,i==0?mint:muted,true);
-    for(int j=0;j<3;j++)LabelAt(g,b[j].ToString(),j==0?250:j==1?308:350,y,12,Color.White);
-   }
-   var gold=Color.FromArgb(255,193,91);
-   if(trail.home!=null){
-    LabelAt(g,"BASE",158,187,10,gold,true);
-    LabelAt(g,"X "+trail.home[0]+"    Y "+trail.home[1]+"    Z "+trail.home[2],198,185,12,Color.White,true);
-   }
-   LabelAt(g,trail.ReturnHint(p==null?null:Trail.Block(p),shortcuts.Hint('B')),158,209,13,gold,true);
-   if(p!=null)foreach(var b in trail.points){
-    double dx=b[0]+.5-N(p[1]),dz=b[2]+.5-N(p[3]);
-    double d=Math.Sqrt(dx*dx+dz*dz);
-    if(d>40||d<1)continue;
-    double t=Target.Bearing(dx,dz,heading);
-    double r=14+47*Math.Sqrt(d/40);
-    using(var brush=new SolidBrush(mint))g.FillEllipse(brush,78+(float)(Math.Sin(t)*r),112-(float)(Math.Cos(t)*r),6,6);
-   }
-  }else{
-  LabelAt(g,selected==1023?"MINÉRIO":"FILTRADO",158,44,10,muted,true);
-  LabelAt(g,"DIST.",242,44,10,muted,true);
-  LabelAt(g,"CAMADA",282,44,10,muted,true);
-  LabelAt(g,"DESNÍVEL",335,44,10,muted,true);
-  int row=0;
-  var dots=new List<PointF>();
-  if(p!=null){
-   var ores=Nearest(data,selected);
-   var scan=data.Find(v=>v[0]=="sections"&&v.Length>=6);
-   var counts=data.Find(v=>v[0]=="validation"&&v.Length>=4);
-   string reason=scan!=null&&scan[3]=="0"?"Terreno indisponível":
-    counts!=null&&counts[1]!="0"&&scan!=null&&scan[5]=="0"?"Validando blocos":"Sem sinal em 40 m";
-   bool hidden=ores.Count==0&&Nearest(data).Count>0;
-   var seen=new HashSet<int>();
-   bool detail=false;
-   foreach(var r in ores){
-    int k=MiningState.Kind(r[0]);if(k<0||row>=8)continue;
-    seen.Add(k);
-    bool focus=filter<0?row==0:k==filter;
-    var c=Ink(k);
-    double dx=N(r[1])+.5-N(p[1]),dz=N(r[3])+.5-N(p[3]),dist=N(r[4]);
-    int ox=(int)N(r[1])-(int)Math.Floor(N(p[1])),oz=(int)N(r[3])-(int)Math.Floor(N(p[3]));
-    PointF dot=new PointF();
-    {
-     double theta=Target.Bearing(dx,dz,heading);
-     double radius=14+47*Math.Sqrt(Math.Sqrt(dx*dx+dz*dz)/40);
-     for(int step=0;step<=48;step++){
-      double rr=radius+(step%2==1?1:-1)*((step+1)/2)*2;
-      if(rr<14||rr>61)continue;
-      dot=new PointF(81+(float)(Math.Sin(theta)*rr),115-(float)(Math.Cos(theta)*rr));
-      if(!dots.Exists(q=>(q.X-dot.X)*(q.X-dot.X)+(q.Y-dot.Y)*(q.Y-dot.Y)<100))break;
-     }
-     dots.Add(dot);
-    }
-    int yy=64+row++*22;
-    if(focus)using(var highlight=new SolidBrush(Color.FromArgb(36,c)))g.FillRectangle(highlight,153,yy-2,255,20);
-    using(var brush=new SolidBrush(c)){
-     if(ox!=0||oz!=0)Dot(g,k,dot.X-4,dot.Y-4,8);
-     else using(var ring=new Pen(c,2))g.DrawEllipse(ring,71,105,20,20);
-     Dot(g,k,158,yy+5,7);
-     for(int j=0;j<4-dist/10;j++)g.FillRectangle(brush,389+j*4,yy+11-j*2,2,4+j*2);
-    }
-    LabelAt(g,labels[k],169,yy,12,c,true);
-    LabelAt(g,dist.ToString("0.0")+"m",242,yy,12,Color.White);
-    int target=(int)N(r[2]), delta=target-layer;
-    LabelAt(g,"Y "+target,282,yy,12,Color.White,true);
-    LabelAt(g,delta==0?"Igual":(delta>0?"↑ ":"↓ ")+Math.Abs(delta),338,yy,13,delta==0?muted:mint,true);
-    if(focus){
-     detail=true;
-     LabelAt(g,(filter<0?"Perto · ":"Foco · ")+labels[k],14,185,12,c,true);
-     LabelAt(g,"X "+r[1]+"    Y "+r[2]+"    Z "+r[3],14,204,11,Color.White,true);
-     LabelAt(g,Trail.Offset(ox,oz),14,221,11,c,true);
-    }
-   }
-   for(int k=0;k<8&&row<8;k++){
-    if(!EnabledOre(k)||seen.Contains(k))continue;
-    int yy=64+row++*22;
-    Dot(g,k,158,yy+5,7);
-    LabelAt(g,labels[k],169,yy,12,muted);
-    LabelAt(g,reason,242,yy,11,muted);
-   }
-   if(!detail){
-    LabelAt(g,hidden?"Ocultos pelo filtro":filter<0?"Sem alvos":"Foco · "+labels[filter],14,190,12,muted,true);
-    LabelAt(g,hidden?shortcuts.Hint('F')+" · Filtro":reason,14,211,11,muted);
-   }
-  }else LabelAt(g,"Aguardando posição\ne orientação",157,91,14,muted);
-  }
-  LabelAt(g,p==null?"Leitura local":"XYZ  "+String.Join("   ",Trail.Block(p)),14,251,12,muted);
-  if(goal!=null&&p!=null){
-   var b=goal;
-   var amber=Color.FromArgb(255,193,91);
-   double dx=b[0]+.5-N(p[1]),dz=b[2]+.5-N(p[3]);
-   double d=Math.Sqrt(dx*dx+dz*dz);
-   int dy=b[1]-layer;
-   var here=Trail.Block(p);
-   bool same=here[0]==b[0]&&here[2]==b[2];
-   string range=same?(dy==0?"aqui":"0m"):d<1000?d.ToString("0.0")+"m":(d/1000).ToString("0.0")+"km";
-   if(!showSites&&!showDrops&&!recovery.active&&same&&dy==0&&arrival.IsRunning&&arrival.ElapsedMilliseconds<6000)
-    LabelAt(g,"CHEGOU À BASE",274,10,14,mint,true);
-   else LabelAt(g,(showSites?"Alvo ":showDrops?"Drops ":recovery.active?"Itens ":"Base ")+range+(dy==0?"":(dy>0?" ↑":" ↓")+Math.Abs(dy)),274,11,12,amber,true);
-   if(!same){
-    double t=Target.Bearing(dx,dz,heading);
-    float u=81+(float)(64*Math.Sin(t)),v=115-(float)(64*Math.Cos(t));
-    using(var brush=new SolidBrush(amber))g.FillPolygon(brush,new[]{new PointF(u,v-6),new PointF(u+6,v),new PointF(u,v+6),new PointF(u-6,v)});
-   }
-  }
-  PaintWarden(g,p!=null,data.Exists(v=>v[0]=="loot_ready"));
-  LabelAt(g,"Ctrl+Shift   "+shortcuts.Hint('C',false)+" Baús   "+shortcuts.Hint('D',false)+" Morte   "+shortcuts.Hint('B',false)+" Base   "+shortcuts.Hint('F',false)+" Filtro",157,251,11,muted);
- }
- [STAThread] static void Main(string[] args){
-  SetProcessDPIAware();Application.EnableVisualStyles();
-  if(!Session.Init(args,"radar"))return;
-  if(Session.Replay){Application.Run(new Radar(Process.GetCurrentProcess(),40,40,0,true,true));return;}
-  bool first;
-  using(var signal=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\GeoScan.Radar.OpenFilters.v1",out first)){
-   if(!first){if(Session.Recording)WpfDialogs.Notice("Feche a instância ativa antes de gravar.","GeoScan");else signal.Set();return;}
-   // A previous build can still own the hotkeys during an in-place upgrade.
-   using(var self=Process.GetCurrentProcess()){
-    foreach(var other in Process.GetProcessesByName("GeoScan")){
-     using(other){
-      try{
-       if(other.Id!=self.Id&&other.SessionId==self.SessionId&&!other.HasExited&&other.StartTime<self.StartTime)return;
-      }catch(InvalidOperationException){}
-     }
-    }
-   }
-   RunRadar(args,signal);
-  }
- }
- static void RunRadar(string[] args,System.Threading.EventWaitHandle signal){
-  var games=Process.GetProcessesByName("Minecraft.Windows");
-  if(games.Length!=1||!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"locator.exe"))){WpfDialogs.Notice("Abra seu mundo local no Minecraft e mantenha locator.exe junto ao radar.","GeoScan");return;}
-  bool? modeArg=null;
-  var nums=new List<int>();
-  foreach(string a in args){
-   string low=a.ToLowerInvariant();
-   if(low=="--overlay"||low=="-overlay"||low=="overlay"){modeArg=false;continue;}
-   if(low=="--janela"||low=="--window"||low=="--external"||low=="--fora"||low=="janela"||low=="window"){modeArg=true;continue;}
-   int v;
-   if(int.TryParse(a,out v))nums.Add(v);
-  }
-  bool detachedMode=modeArg.HasValue?modeArg.Value:(Environment.GetEnvironmentVariable("GEOSCAN_TEST")=="1"?false:LoadDetachedMode());
-  int left=-20,top=264,cycles=0;
-  bool explicitPos=nums.Count>=2;
-  if(explicitPos){left=nums[0];top=nums[1];}
-  if(nums.Count>=3)cycles=nums[2];
-  var radar=new Radar(games[0],left,top,cycles,detachedMode,explicitPos);
-  if(nums.Count==6)radar.trail.home=new[]{nums[3],nums[4],nums[5]};
-  radar.reopen=signal;
-  Application.Run(radar);
- }
 }
-

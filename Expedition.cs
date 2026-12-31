@@ -28,7 +28,7 @@ static class Expedition {
 }
 partial class Fauna {
  internal void TemporarySpecies(bool[] values){
-  for(int i=0;i<values.Length;i++)list.SetItemChecked(i,values[i]);
+  for(int i=0;i<values.Length;i++)state.SetChecked(i,values[i]);
   FocusIndex=-1;
  }
 }

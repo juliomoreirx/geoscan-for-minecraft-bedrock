@@ -2,6 +2,15 @@
 
 As tags preservam os números exibidos nos arquivos distribuídos. O histórico público começa em 2.1 e reúne as entregas locais em ordem de lançamento. Prefira a [versão mais recente](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/releases/latest).
 
+## 2.5.0 (não publicada)
+
+- O terreno carregado depois da abertura passa a ser lido, e o painel avisa quando a leitura está incompleta.
+- Falhas curtas de leitura mantêm o mundo. Após falha longa ou salto de posição, o perfil fica suspenso e volta com um clique, com trilha, caixa-preta e resgate.
+- Aviso sonoro próprio quando o monitoramento do Warden cai.
+- Mapa de trilhas e caixa-preta descartam o registro mais antigo ao encher, e podem ser apagados.
+- O aplicativo espera o Minecraft abrir e volta a esperar quando ele fecha.
+- ProductCode do instalador derivado da versão.
+
 ## [2.4.1](https://github.com/juliomoreirx/geoscan-for-minecraft-bedrock/releases/tag/v2.4.1)
 
 Remoção individual de pontos manuais, registros de morte, trilha de volta e perfis de expedição. Excluir o lugar ativo encerra a rota correspondente. Rótulos acessíveis distinguem ações em lugares diferentes.

@@ -12,10 +12,12 @@ sealed class EngineClient:IDisposable {
  readonly Control owner;
  readonly string module,pipeName;
  readonly Action<string> receive;
+ readonly Action discontinuity;
  volatile NamedPipeClientStream current;
  volatile bool stopped;
  public static bool Enabled{get{return Environment.GetEnvironmentVariable("GEOSCAN_LEGACY")!="1";}}
- public EngineClient(Process game,Control owner,string module,Action<string> receive){
+ public EngineClient(Process game,Control owner,string module,Action<string> receive,Action discontinuity=null){
+  this.discontinuity=discontinuity;
   this.game=game;this.owner=owner;this.module=module;this.receive=receive;
 #if PREVIEW
   pipeName="GeoScanPreview1-"
@@ -33,7 +35,6 @@ sealed class EngineClient:IDisposable {
   ulong token;return Parse(line,module,now,out age,out token);
  }
  ulong lastToken;
- internal ulong Continuity {get;private set;}
  internal static string Parse(string line,string module,ulong now,out int age,out ulong token){
   age=0;token=0;
   if(line.StartsWith("GS2:",StringComparison.Ordinal)){
@@ -60,9 +61,11 @@ sealed class EngineClient:IDisposable {
   try{owner.BeginInvoke((Action)(()=>{
    if(stopped)return;
    int age;ulong token;var payload=Parse(line,module,GetTickCount64(),out age,out token);
-   if(lastToken!=0&&lastToken!=token)receive("");
-   lastToken=token;
-   Continuity=payload.Length==0?0:token;
+   // Token 0 means an unreadable frame, not a new epoch.
+   if(token!=0){
+    if(lastToken!=0&&lastToken!=token){if(discontinuity!=null)discontinuity();receive("");}
+    lastToken=token;
+   }
    QueueMs=age;receive(game.HasExited?"":payload);
   }));}
   catch(InvalidOperationException){stopped=true;}

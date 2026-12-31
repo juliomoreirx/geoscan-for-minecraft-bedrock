@@ -55,6 +55,7 @@ sealed class RouteDb:IDisposable {
  [DllImport(Lib,CallingConvention=CallingConvention.Cdecl)]static extern IntPtr sqlite3_column_text16(IntPtr stmt,int i);
  [DllImport(Lib,CallingConvention=CallingConvention.Cdecl)]static extern int sqlite3_close(IntPtr db);
  IntPtr db;
+ internal const int MaxVisits=8192,MaxIncidents=32;
  internal RouteDb(Places world){
   if(world==null)throw new InvalidOperationException("Escolha o perfil do mundo em Lugares.");
   world.Create();
@@ -111,9 +112,10 @@ sealed class RouteDb:IDisposable {
   return result;
  }
  internal void Capture(List<Visit> points){
-  if(Events().Count>=32)throw new IOException("Caixa-preta cheia · 32 eventos preservados");
   Run("BEGIN IMMEDIATE");
   try{
+   // Make room by dropping the oldest events.
+   Run("DELETE FROM incidents WHERE event IN (SELECT DISTINCT event FROM incidents ORDER BY event DESC LIMIT -1 OFFSET "+(MaxIncidents-1)+")");
    foreach(var v in points){
     string xyz=v.Danger==null?"NULL,NULL,NULL":String.Join(",",v.Danger);
     Run("INSERT INTO incidents(stamp,x,y,z,cut,wx,wy,wz,event) VALUES("+v.Time+","+String.Join(",",v.At)+","+(v.Break?1:0)+","+xyz+","+points.Last().Time+")");
@@ -138,10 +140,17 @@ sealed class RouteDb:IDisposable {
  }
  internal void VisitPoint(int[] p,bool cut){
   int n=0;Run("SELECT count(*) FROM visits",s=>n=sqlite3_column_int(s,0));
-  if(n>=8192)throw new IOException("Mapa cheio · 8192 pontos preservados");
+  if(n>=MaxVisits)Run("DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY id LIMIT "+(n-MaxVisits+1)+")");
   Run("INSERT INTO visits(x,y,z,stamp,cut) VALUES("+String.Join(",",p)+",strftime('%s','now'),"+(cut?1:0)+")");
  }
  internal void ClearSteps(){Run("DELETE FROM steps");}
+ internal void ClearMap(){Run("DELETE FROM visits");}
+ internal void ClearIncidents(){Run("DELETE FROM incidents");}
+ // One transaction per step: a single disk sync, and map and trail stay consistent.
+ internal void Step(int index,int[] p,bool cut){
+  Run("BEGIN IMMEDIATE");
+  try{VisitPoint(p,cut);Save(index,p);Run("COMMIT");}catch{Run("ROLLBACK");throw;}
+ }
  internal void Start(int[] p){
   Run("BEGIN IMMEDIATE");
   try{VisitPoint(p,true);Run("DELETE FROM steps");Save(0,p);Run("COMMIT");}catch{Run("ROLLBACK");throw;}
@@ -155,6 +164,14 @@ sealed class Journey {
  internal bool Recording;
  internal int Cursor=-1;
  internal void Stop(string reason=""){Recording=false;Cursor=-1;PinId=null;Goal=null;Label=null;Message=reason;Path.Clear();last=null;}
+ internal Journey Snapshot(){
+  var copy=new Journey();copy.Restore(this);return copy;
+ }
+ internal void Restore(Journey other){
+  Path.Clear();Path.AddRange(other.Path);
+  PinId=other.PinId;Goal=other.Goal;Label=other.Label;Message=other.Message;Recording=other.Recording;Cursor=other.Cursor;
+  last=null;
+ }
  static int Gap(int[] a,int[] b){return Enumerable.Range(0,3).Max(i=>Math.Abs(a[i]-b[i]));}
  internal void Start(RouteDb db,int[] here){
   db.Start(here);Stop();Path.Add(here);last=here;Recording=true;Message="Gravando trilha";
@@ -192,8 +209,8 @@ sealed class Journey {
   }
   if(!replace&&Path.Count>=2048){Stop("Trilha cheia · início preservado");return;}
   int index=Path.Count-(replace?1:0);
-  db.VisitPoint(p,!Visit.Connected(tip,p));
-  db.Save(index,p);if(replace)Path[index]=p;else Path.Add(p);
+  db.Step(index,p,!Visit.Connected(tip,p));
+  if(replace)Path[index]=p;else Path.Add(p);
   Message="Gravando trilha · "+Path.Count+" pontos";
  }
 }

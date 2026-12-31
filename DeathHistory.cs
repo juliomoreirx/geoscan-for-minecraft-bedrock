@@ -56,35 +56,7 @@ sealed class DeathLog {
 partial class Radar {
  internal DeathEntry selectedDeath;
  internal bool manualSession;
- Places suspendedWorld;
- DeathEntry suspendedTarget;
- bool suspendedHome,suspendedOther;
- string suspendedReason;
- ulong signalToken;
- readonly System.Diagnostics.Stopwatch gap=new System.Diagnostics.Stopwatch();
- partial void SuspendNavigation(){
-  if(places==null||Session.Replay)return;
-  suspendedWorld=places;suspendedTarget=selectedDeath;suspendedHome=returnHome;
-  suspendedOther=unassignedSelection;suspendedReason=AutoReason;gap.Restart();
- }
- partial void ResumeNavigation(){
-  if(places==null||suspendedWorld==null)return;
-  var previous=suspendedWorld;suspendedWorld=null;
-  if(previous.Home!=places.Home||gap.ElapsedMilliseconds>60000)return;
-  try{
-   if(suspendedTarget!=null&&Journal(suspendedOther).Load().Any(x=>x.Encode()==suspendedTarget.Encode())){
-    selectedDeath=suspendedTarget;unassignedSelection=suspendedOther;recovery.active=true;
-   }else if(suspendedHome&&trail.home!=null)returnHome=true;
-  }catch(Exception ex){HistoryError=ex.Message;}
- }
- internal void CheckContinuity(ulong token){
-  bool resume=token!=0&&signalToken==token&&places==null&&suspendedWorld!=null&&gap.ElapsedMilliseconds<5000;
-  signalToken=token;
-  if(!resume)return;
-  try{SetWorld(suspendedWorld);AutoReason=suspendedReason;}
-  catch(Exception ex){suspendedWorld=null;HistoryError=ex.Message;}
- }
- internal void CancelResume(){suspendedWorld=null;suspendedTarget=null;}
+ internal void CancelResume(){stash=null;}
  internal string AutoReason="";
  internal string ProfileDisplay {get{return AutoReason==""?Profile:"Auto · "+Profile;}}
  internal string recognitionRoot=null;
@@ -108,7 +80,7 @@ partial class Radar {
  }
  partial void Recognize(List<string[]> rows){
   if(Session.Replay||manualSession||(recognitionRoot==null&&engine==null))return;
-  if(engine!=null)CheckContinuity(engine.Continuity);
+  if(stash!=null)return;
   var death=rows.Find(r=>r.Length==5&&r[0]=="death"&&r[4]=="0");
   string current=death==null?null:String.Join("|",death.Skip(1).Take(3));
   bool stable=current!=null&&current==previousDeath;previousDeath=current;

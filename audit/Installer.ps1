@@ -2,7 +2,7 @@
 Push-Location "$PSScriptRoot/.."
 try{
  $folder=New-Item -ItemType Directory ("build/install-test-"+[guid]::NewGuid())
- $msi=(Resolve-Path dist/GeoScan-2.4.3.msi).Path
+ $msi=(Resolve-Path dist/GeoScan-2.5.0.msi).Path
  $log=Join-Path $folder 'extract.log'
  $wi=New-Object -ComObject WindowsInstaller.Installer
  $db=$wi.OpenDatabase($msi,0)
@@ -20,7 +20,7 @@ try{
  function Read-InstallerField($field,$key){
   $pkg.GetType().InvokeMember($field,'GetProperty',$null,$pkg,@($key))
  }
- if((Read-InstallerField Property ProductVersion) -ne '2.4.3' -or (Read-InstallerField Property ALLUSERS)){throw 'Scope or version'}
+ if((Read-InstallerField Property ProductVersion) -ne '2.5.0' -or (Read-InstallerField Property ALLUSERS)){throw 'Scope or version'}
  if((Read-InstallerField Property ProductCode) -eq '{A73C9D61-E92B-4CA9-B597-0988577CD660}'){throw 'ProductCode reused'}
  if((Read-InstallerField Property UpgradeCode) -ne '{7172E096-E938-4458-899F-B36CC55C5204}'){throw 'Upgrade family changed'}
  foreach($action in 'LaunchConditions','CostInitialize','FileCost','CostFinalize'){
@@ -44,7 +44,7 @@ try{
  }
  foreach($name in 'GeoScan.exe','GeoScanEngine.exe','LEIA-ME.md'){
   $installed=Get-ChildItem $folder -File -Recurse -Filter $name
-  if(!$installed -or (Get-FileHash $installed.FullName).Hash -ne (Get-FileHash "dist/GeoScan243/$name").Hash){throw "MSI $name"}
+  if(!$installed -or (Get-FileHash $installed.FullName).Hash -ne (Get-FileHash "dist/GeoScan250/$name").Hash){throw "MSI $name"}
   Write-Output "PASS extract and SHA256 $name"
  }
 }finally{Pop-Location}

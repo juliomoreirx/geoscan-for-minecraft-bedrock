@@ -93,8 +93,14 @@ class Verify {
     bind.Invoke(f,new object[]{local});
     ((Radar)f).Command("home");if(((Radar)f).View().Aim.Name!="Base")return 12;
     if(trail.home==null||trail.home[0]!=2||((CompassPoint)Get(f,"compass")).point[0]!=12)return 6;
+    // A short gap keeps the profile; lost continuity suspends it until confirmed.
     typeof(Radar).GetMethod("ClearReading",flags).Invoke(f,null);
-    if(trail.home!=null||Get(f,"places")!=null)return 7;
+    if(trail.home==null||Get(f,"places")==null)return 7;
+    ((Radar)f).Discontinuity();
+    if(trail.home!=null||Get(f,"places")!=null||((Radar)f).SuspendedWorld==null)return 13;
+    ((Radar)f).Sample(new List<string[]>{new[]{"player","2","20","4"},new[]{"angles","90","0"},new[]{"sections","30","decoded","10","confirmed","5"},new[]{"loot_ready"}});
+    ((Radar)f).Resume();
+    if(trail.home==null||((Radar)f).SuspendedWorld!=null||((CompassPoint)Get(f,"compass")).point[0]!=12)return 14;
     Console.WriteLine("Radar world switch and disconnect OK");
    }
    f.Close();

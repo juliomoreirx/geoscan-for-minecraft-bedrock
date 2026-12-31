@@ -10,6 +10,7 @@ using Forms=System.Windows.Forms;
 using System.Windows.Threading;
 
 partial class Radar {
+ internal void SetTestTemporary(){SetWorld(null);}
  internal void BindTest(Places world){world.Create();SetWorld(world);}
 }
 partial class Unified {
@@ -96,14 +97,13 @@ partial class Unified {
   int token=r.Generation;r.ChooseDeath(old.Last(),token,false);death(30);
   if(!r.NewDeath||r.View().Aim.X!=10.5||log.Load().Count!=3)throw new Exception("selection changed");
   RenderTest(r.View(),"death24");
-  r.CheckContinuity(101);
   r.Sample(new List<string[]>());
-  if(r.View().HasPlayer||r.Profile!="Temporário"||r.selectedDeath!=null)throw new Exception("stale while suspended");
-  r.CheckContinuity(101);death(30);
+  if(r.View().HasPlayer||r.Profile!="LAB"||r.View().Aim!=null)throw new Exception("stale while suspended");
+  death(30);
   if(r.Profile!="LAB"||r.View().Aim==null||r.View().Aim.X!=10.5)throw new Exception("lost rescue on short gap");
-  r.Sample(new List<string[]>());r.CheckContinuity(102);
-  if(r.Profile!="Temporário"||r.selectedDeath!=null)throw new Exception("resumed across changed world");
-  r.BindTest(lab);death(30);
+  r.Sample(new List<string[]>());r.Discontinuity();
+  if(r.Profile!="LAB"||r.View().Aim!=null)throw new Exception("resumed across changed world");
+  death(30);r.Resume();
   if(r.View().Aim==null||r.View().Aim.X!=10.5)throw new Exception("reconfirmed profile");
   Console.WriteLine("PASS interrupted rescue, no stale marker, matching signal resumes, changed world requires confirmation");
   r.BindTest(lab);death(30);
@@ -156,16 +156,16 @@ partial class Unified {
   first.Create();second.Create();
   var journal=new DeathLog(Path.GetDirectoryName(first.Home));
   journal.Add(new[]{47,20,0},1750000000000L,"observed");
-  r.Sample(new List<string[]>());death(47);
+  r.SetTestTemporary();death(47);
   if(r.Profile!="ONE"||r.AutoReason==""||journal.Load().Count!=1)throw new Exception("auto compass");
   death(48);
   if(journal.Load().Count!=2||journal.Latest.At[0]!=48)throw new Exception("auto death");
-  r.Sample(new List<string[]>());
+  r.SetTestTemporary();
   new DeathLog(Path.GetDirectoryName(second.Home)).Add(new[]{48,20,0},1750000000000L,"observed");
   death(48);if(r.Profile!="Temporário")throw new Exception("ambiguous");
   r.BindTest(first);
   var autoFrame=Probe.Base+String.Concat(Enumerable.Range(0,6).Select(i=>"|vein,1,"+(i*8)+",20,0,0,20,0,1"));
-  r.Sample(Probe.Rows(autoFrame));r.Sample(new List<string[]>());
+  r.Sample(Probe.Rows(autoFrame));r.SetTestTemporary();
   r.Sample(Probe.Rows(autoFrame));Thread.Sleep(530);r.Sample(Probe.Rows(autoFrame));
   if(r.Profile!="ONE"||r.AutoReason!="terreno")throw new Exception("terrain");
   r.Command("temp");r.Sample(Probe.Rows(autoFrame));Thread.Sleep(530);r.Sample(Probe.Rows(autoFrame));

@@ -117,7 +117,39 @@ class HealthTests {
    Console.WriteLine("Worlds, dimensions, recovery and shortcuts OK");
   }finally{Directory.Delete(dir,true);}
  }
+ static void TestContinuity(){
+  var gate=new LossGate();
+  gate.Lost(100);gate.Lost(3000);
+  Expect(!gate.Expired(4099)&&gate.Expired(4100),"grace");
+  gate.Clear();Expect(!gate.Expired(99999),"grace reset");
+  var watch=new LossWatch();
+  Expect(!watch.Tick(false,0)&&!watch.Tick(false,9000),"silent before first signal");
+  watch.Tick(true,10000);
+  Expect(!watch.Tick(false,10100)&&watch.Tick(false,11600)&&!watch.Tick(false,30000),"one alert per loss");
+  int sounds=0;
+  using(var alarm=new WardenPulse(Path.Combine(Path.GetTempPath(),"gs-"+Guid.NewGuid().ToString("N")),()=>sounds++))alarm.Lost();
+  Expect(sounds==1,"lost tone");
+  var h=new Health();h.Compatible(Health.Package);
+  const string full="player,0,-12,12|angles,30,0|sections,30,decoded,10,confirmed,5|loot_ready";
+  Expect(h.Accept(full+"|coverage,20,25",true)&&h.CoverageGap&&Session.Valid(full+"|coverage,20,25",true),"partial coverage");
+  Expect(h.Accept(full+"|coverage,25,25",true)&&!h.CoverageGap,"full coverage");
+  var dir=Path.Combine(Path.GetTempPath(),"gs-"+Guid.NewGuid().ToString("N"));
+  try{
+   using(var db=new RouteDb(new Places(dir,"Cheio",0))){
+    for(int i=0;i<RouteDb.MaxVisits+20;i++)db.VisitPoint(new[]{i,64,0},false);
+    var map=db.Map();
+    Expect(map.Count==RouteDb.MaxVisits&&map[0].At[0]==20,"map rotates");
+    db.Start(new[]{0,64,0});
+    for(int e=1;e<=RouteDb.MaxIncidents+3;e++)db.Capture(new System.Collections.Generic.List<Visit>{new Visit{At=new[]{e,64,0},Time=e*1000,Break=true}});
+    var events=db.Events();
+    Expect(events.Count==RouteDb.MaxIncidents&&events[0]==35000&&events[events.Count-1]==4000,"black box rotates");
+    db.ClearMap();db.ClearIncidents();Expect(db.Events().Count==0,"clear");
+   }
+  }finally{try{Directory.Delete(dir,true);}catch(IOException){}}
+  Console.WriteLine("Grace, lost-signal alert, coverage and rotating storage OK");
+ }
  public static void Run(){
+  TestContinuity();
   TestPlaces();
   foreach(decimal d in new[]{-17.5m,0m,12.75m,800m})
    Expect(Expedition.ConvertAxis(Expedition.ConvertAxis(d.ToString(),true).ToString(),false)==d,"converter");

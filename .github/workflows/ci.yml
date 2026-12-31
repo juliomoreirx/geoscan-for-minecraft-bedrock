@@ -25,3 +25,11 @@ jobs:
         if: always()
         shell: pwsh
         run: ./.github/run.ps1 Build.ps1
+      - name: Continuity
+        if: always()
+        shell: pwsh
+        run: |
+          clang++ -std=c++20 tests/continuity_test.cpp -o continuity_test.exe
+          if ($LASTEXITCODE) { exit 1 }
+          ./continuity_test.exe
+          exit $LASTEXITCODE

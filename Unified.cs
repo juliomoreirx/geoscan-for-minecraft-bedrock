@@ -14,8 +14,8 @@ using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("GeoScan")]
 [assembly:System.Reflection.AssemblyProduct("GeoScan")]
 [assembly:System.Reflection.AssemblyDescription("Radar e navegação de expedições")]
-[assembly:System.Reflection.AssemblyVersion("2.4.3.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.4.3.0")]
+[assembly:System.Reflection.AssemblyVersion("2.5.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.5.0.0")]
 
 partial class Radar {
  internal static Radar Embed(Process game){
@@ -190,11 +190,15 @@ partial class Unified : Window {
   hud.Content=radar.HudOn?"HUD ligado":"Ligar HUD";
   hud.Foreground=radar.HudOn?mint:white;
   status.Text="Radar · "+radar.StatusText+"     Fauna · "+fauna.StatusText;
-  if((string)profileButton.ToolTip!=radar.ProfileDisplay){
-   profileButton.ToolTip=radar.ProfileDisplay;
+  var suspendedWorld=radar.SuspendedWorld;
+  var tip=suspendedWorld!=null?"Retomar "+suspendedWorld:radar.ProfileDisplay;
+  if((string)profileButton.ToolTip!=tip){
+   profileButton.ToolTip=tip;
    var label=radar.ProfileDisplay;
-   profileButton.Content=label=="Temporário"?"Escolher mundo":label.Length>12?label.Substring(0,11)+"…":label;
-   AutomationProperties.SetName(profileButton,"Escolher mundo. Perfil atual "+label);
+   var shown=suspendedWorld!=null?tip:label=="Temporário"?"Escolher mundo":label;
+   profileButton.Content=shown.Length>18?shown.Substring(0,17)+"…":shown;
+   profileButton.Foreground=suspendedWorld!=null?warn:white;
+   AutomationProperties.SetName(profileButton,suspendedWorld!=null?"Retomar o mundo "+suspendedWorld:"Escolher mundo. Perfil atual "+label);
   }
   RefreshAlert();
  }
@@ -257,7 +261,7 @@ partial class Unified : Window {
   ShowActivated=false;
   radar=Radar.Embed(game);
   fauna=new Fauna{embedded=true,TopLevel=false,ShowInTaskbar=false};
-  Title=Session.Portable?"GeoScan 2.4.3 · Portátil":"GeoScan 2.4.3";WindowStartupLocation=WindowStartupLocation.CenterScreen;
+  Title=Session.Portable?"GeoScan 2.5.0 · Portátil":"GeoScan 2.5.0";WindowStartupLocation=WindowStartupLocation.CenterScreen;
   ResizeMode=ResizeMode.CanMinimize;SizeToContent=SizeToContent.Height;
   Background=Ink("061216");FontFamily=new FontFamily("Segoe UI");
   var root=new StackPanel{Margin=new Thickness(10)};
@@ -277,7 +281,7 @@ partial class Unified : Window {
     brand.Children.Add(new Image{Source=Icon,Width=27,Height=27,Margin=new Thickness(0,0,9,0)});
    }
   }
-  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.4.3",mint,12));
+  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.5.0",mint,12));
   header.Children.Add(brand);
   panels=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
   left=mines.Card;right=wildlife.Card;
@@ -301,7 +305,7 @@ partial class Unified : Window {
   }
   root.Children.Add(tools);
   var utility=bottom;
-  profileButton=ActionButton("",()=>ProfileDialog(false));utility.Children.Add(profileButton);
+  profileButton=ActionButton("",()=>{if(radar.SuspendedWorld!=null)ResumeWorld();else ProfileDialog(false);});utility.Children.Add(profileButton);
 
 
   radar.RouteHud=radar.DrawRoute;
@@ -359,18 +363,46 @@ partial class Unified : Window {
  [STAThread]static void Main(){
   AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges",false);
   using(var mutex=new System.Threading.Mutex(false,"Local\\GeoScanUnified")){
-   try{if(!mutex.WaitOne(0)){MessageBox.Show("O GeoScan já está aberto. Para trocar de versão, encerre apenas o painel anterior e abra esta versão novamente.","GeoScan 2.4.3");return;}}catch(System.Threading.AbandonedMutexException){}
+   try{if(!mutex.WaitOne(0)){MessageBox.Show("O GeoScan já está aberto. Para trocar de versão, encerre apenas o painel anterior e abra esta versão novamente.","GeoScan 2.5.0");return;}}catch(System.Threading.AbandonedMutexException){}
    if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))){
     MessageBox.Show("Extraia o ZIP inteiro e mantenha GeoScanEngine.exe junto do GeoScan.");return;
    }
-   var games=Process.GetProcessesByName("Minecraft.Windows");
-   if(games.Length!=1){MessageBox.Show("Abra o Minecraft antes do GeoScan.");return;}
    if(Process.GetProcessesByName("GeoScanFauna").Length>0||Process.GetProcessesByName("GeoScan").Length>1){
     MessageBox.Show("Encerre os painéis antigos antes de abrir a janela unificada.");return;
    }
    Environment.SetEnvironmentVariable("GEOSCAN_LEGACY",null);
    Forms.Application.EnableVisualStyles();
-   new Application().Run(new Unified(games[0]));
+   var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+   app.Startup+=delegate{WaitForGame(app);};
+   app.Run();
   }
+ }
+ static Process FindGame(){
+  var games=Process.GetProcessesByName("Minecraft.Windows");
+  return games.Length==1?games[0]:null;
+ }
+ static void Open(Application app,Process game){
+  var panel=new Unified(game);
+  // Game closed: go back to waiting. Panel closed by the player: exit.
+  panel.Closed+=delegate{if(game.HasExited)WaitForGame(app);else app.Shutdown();};
+  panel.Show();
+ }
+ static void WaitForGame(Application app){
+  var game=FindGame();if(game!=null){Open(app,game);return;}
+  var box=new StackPanel{Margin=new Thickness(22)};
+  box.Children.Add(Text("Aguardando o Minecraft",mint,19));
+  var note=Text("Abra o jogo. O painel aparece sozinho. O Warden não está sendo monitorado.",white,13);
+  note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(0,10,0,14);box.Children.Add(note);
+  var waiting=new Window{Title="GeoScan",Content=box,Width=360,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.CanMinimize,
+   Background=bg,WindowStartupLocation=WindowStartupLocation.CenterScreen,ShowActivated=false};
+  box.Children.Add(ActionButton("Sair",waiting.Close));
+  bool found=false;
+  var poll=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+  poll.Tick+=delegate{
+   var next=FindGame();if(next==null)return;
+   found=true;poll.Stop();waiting.Close();Open(app,next);
+  };
+  waiting.Closed+=delegate{poll.Stop();if(!found)app.Shutdown();};
+  waiting.Show();poll.Start();
  }
 }

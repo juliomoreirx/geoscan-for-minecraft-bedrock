@@ -27,31 +27,9 @@ partial class Radar {
  RouteDb store;
  internal bool HasBase {get{return trail.home!=null;}}
  System.Collections.Generic.List<Visit> rescuePath;
- internal static int[] StepTowardDeath(System.Collections.Generic.List<Visit> path,int[] here,int[] target){
-  if(path==null||target==null||here.SequenceEqual(target))return null;
-  int i=path.Count-1;
-  while(i>=0&&!path[i].At.SequenceEqual(target))i--;
-  for(;i>0&&!path[i].Break&&Visit.Connected(path[i-1].At,path[i].At);i--){
-   if(path[i-1].At.SequenceEqual(here))return path[i].At;
-  }
-  return null;
- }
- internal static System.Collections.Generic.List<Visit> RescuePath(System.Collections.Generic.List<Visit> snapshot,System.Collections.Generic.List<Visit> map){
-  var result=new System.Collections.Generic.List<Visit>();
-  if(snapshot.Count<2)return result;
-  var end=snapshot.Last();
-  var tip=snapshot[snapshot.Count-2];
-  if(end.Time-tip.Time>750||!Visit.Connected(tip.At,end.At))return result;
-  if(map!=null&&map.Count>0&&Visit.Connected(map.Last().At,end.At)){
-   int start=map.FindLastIndex(p=>p.Break);
-   result.AddRange(map.Skip(Math.Max(0,start)));
-  }else result.AddRange(snapshot.Take(snapshot.Count-1));
-  if(!result.Last().At.SequenceEqual(end.At))result.Add(new Visit{At=end.At,Time=end.Time});
-  return result;
- }
  int[] RescueStep(int[] pos){
   if(!UsingCompass||!compass.fresh||compass.dimension!=0)return null;
-  return StepTowardDeath(rescuePath,pos,compass.point);
+  return Rescue.StepTowardDeath(rescuePath,pos,compass.point);
  }
  internal bool PriorityRoute(){return recovery.active||Returning||showTrail||route.Goal!=null;}
  FlightLog flight=new FlightLog();
@@ -67,7 +45,7 @@ partial class Radar {
     try{
      if(store==null)store=new RouteDb(places);
      var snapshot=flight.Freeze(lastReading==0?now:lastReading,compass.point);
-     rescuePath=RescuePath(snapshot,route.Recording?store.Map():null);
+     rescuePath=Rescue.RescuePath(snapshot,route.Recording?store.Map():null);
      store.Capture(snapshot);
      FlightStatus="Registro salvo · caixa-preta";
     }catch(Exception ex){FlightStatus="Falha na caixa-preta · "+ex.Message;}

@@ -50,8 +50,8 @@ static class RadarCharacterization {
   Check(next.Direction=="Norte"&&next.Level==2,"cardinal fallback");
   next.Follow(w);Check(next.Level==3,"warning hysteresis");
   Check(WardenAlert.Find(Rows("player,0,0,0","warden,0,-4,0")).Direction=="Na vertical","vertical");
-  Check(WardenPulse.Interval(-1)==200&&WardenPulse.Interval(16)==850&&WardenPulse.Interval(40)==1500,"pulse limits");
-  Check(WardenPulse.Channel(-Math.PI/2)==1&&WardenPulse.Channel(0)==0&&WardenPulse.Channel(Math.PI/2)==2,"stereo");
+  Check(WardenAlert.Interval(-1)==200&&WardenAlert.Interval(16)==850&&WardenAlert.Interval(40)==1500,"pulse limits");
+  Check(WardenAlert.Channel(-Math.PI/2)==1&&WardenAlert.Channel(0)==0&&WardenAlert.Channel(Math.PI/2)==2,"stereo");
  }
  internal static void Run(){
   TrailAndBase();Loot();Sites();Warden();

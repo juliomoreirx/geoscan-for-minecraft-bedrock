@@ -11,10 +11,12 @@ try{
   $libs=[Microsoft.CodeAnalysis.MetadataReference[]]@(Get-ChildItem $runtime.FullName -Filter '*.dll'|Where-Object { $_.Name -notlike '*.Native.dll' -and $_.Name -match '^(System\.|netstandard|mscorlib|Microsoft.CSharp)'}|ForEach-Object {[Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($_.FullName)})
   foreach($part in 'GeoScan.Core','CoreTests'){
    $kind=if($part -eq 'CoreTests'){'ConsoleApplication'}else{'DynamicallyLinkedLibrary'}
-   $source=if($part -eq 'CoreTests'){'CoreTests/Program.cs'}else{'Core/Navigation.cs'}
-   $tree=[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText([string](Get-Content $source -Raw))
+   $folder=if($part -eq 'CoreTests'){'CoreTests'}else{'Core'}
+   $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(Get-ChildItem $folder -Filter '*.cs' -File | ForEach-Object {
+    [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText([IO.File]::ReadAllText($_.FullName))
+   })
    $options=[Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft.CodeAnalysis.OutputKind]$kind)
-   $comp=[Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create($part,[Microsoft.CodeAnalysis.SyntaxTree[]]@($tree),[Microsoft.CodeAnalysis.MetadataReference[]]$libs,$options)
+   $comp=[Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create($part,$trees,[Microsoft.CodeAnalysis.MetadataReference[]]$libs,$options)
    $path=Join-Path $pwd "build/core/$part.dll"
    $stream=[IO.File]::Create($path)
    try{$result=$comp.Emit($stream)}finally{$stream.Dispose()}

@@ -1,4 +1,5 @@
-﻿using System;
+﻿using GeoScan.Core;
+using System;
 using System.Diagnostics;
 using System.Windows.Forms;
 using System.Reflection;

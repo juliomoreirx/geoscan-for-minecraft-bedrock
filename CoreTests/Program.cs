@@ -3,6 +3,7 @@ using GeoScan.Core;
 class CoreTests {
  static void Check(bool ok){if(!ok)throw new Exception("Core assertion failed");}
  static void Main(){
+  RadarCharacterization.Run();
   double rad=Math.PI/180;
   var target=new Target("cow",-7,-51,-2);
   Check(target.Distance(-4,-55,-2)==5);

@@ -97,9 +97,9 @@ partial class Radar {
   if(pos==null||yaw==null){hud.Display("Aguardando","Sem orientação",2);return;}
   if(RouteHud!=null&&RouteHud(hud))return;
   if(Discreet){hud.Display("Exploração","Sem spoiler   ·   Y "+Math.Floor(N(pos[2])),0);return;}
-  var ores=Nearest(data,filter<0?selected:1<<filter);
+  var ores=Nearest(data,mining.Mask);
   if(ores.Count==0){hud.Display("GEOSCAN","Sem sinal no filtro   ·   Y "+Math.Floor(N(pos[2])),0);return;}
-  var ore=ores[0];int k=Array.FindIndex(keys,key=>ore[0].Contains(key));
+  var ore=ores[0];int k=MiningState.Kind(ore[0]);
   double dx=N(ore[1])+.5-N(pos[1]),dz=N(ore[3])+.5-N(pos[3]);
   ShowDirection(hud,"◆  "+labels[k],N(ore[4]),dx,dz,N(ore[2]),N(pos[2]),N(yaw[1]));
  }

@@ -4,29 +4,9 @@ using System.Collections.Generic;
 using System.IO;
 using GeoScan.Core;
 
-// Hold identity only. Never use a previous observation for direction or distance.
-sealed class FocusLock {
- string filter,held;
- long missing=-1;
- internal void Reset(){held=null;missing=-1;}
- internal bool Waiting {get{return missing>=0;}}
- internal Signal Pick(string current,List<Signal> options,long now){
-  if(filter!=current){Reset();filter=current;}
-  if(held!=null){
-   var live=options.Find(s=>s.Key==held);
-   if(live!=null){missing=-1;return live;}
-   if(missing<0)missing=now;
-   if(now-missing<1800)return null;
-   Reset();
-  }
-  var nearest=options.FirstOrDefault();
-  if(nearest!=null)held=nearest.Key;
-  return nearest;
- }
- internal static long Now {get{return (long)(System.Diagnostics.Stopwatch.GetTimestamp()*1000.0/System.Diagnostics.Stopwatch.Frequency);}}
-}
-sealed class Signal {
- public string Name,Color,Shape,Note,Key;
+sealed class Signal : IFocusTarget {
+ public string Name,Color,Shape,Note;
+ public string Key {get;set;}
  public double Rank;
  public double X,Y,Z,Distance;
  public bool Historic;
@@ -58,40 +38,40 @@ sealed class Deck {
  }
 }
 partial class Radar {
- internal readonly FocusLock oreLock=new FocusLock();
- internal bool Veins;
- internal int Priority;
- readonly HashSet<string> mined=new HashSet<string>();
+ internal FocusLock oreLock {get{return mining.Focus;}}
+ internal bool Veins {get{return mining.Veins;}set{mining.Veins=value;}}
+ internal int Priority {get{return mining.Priority;}set{mining.Priority=value;}}
  internal void VeinMode(bool active){
-  Normal();filter=-1;Veins=active;
+  Normal();mining.ClearFilter();Veins=active;
  }
- internal void ResetVeins(){mined.Clear();oreLock.Reset();}
- static string VeinAnchor(string[] r){return String.Join(",",r.Skip(1).Take(4));}
+ internal void ResetVeins(){mining.ResetVeins();}
  internal void MarkVein(string expected){
   if(!Veins||Discreet||!health.Fresh)return;
   var found=View().Aim;
-  if(found!=null&&found.Key==expected&&mined.Count<4096){mined.Add(expected);oreLock.Reset();}
+  mining.MarkVein(expected,found==null?null:found.Key);
  }
- internal void ShowVeins(Deck v){
-  v.Title="Veios · "+labels[Priority]+" primeiro";
-  v.Empty="Sem veios observados no filtro";
-  var mask=filter<0?selected:1<<filter;
-  var eligible=new List<Signal>();
-  foreach(var r in data){
-   if(r[0]!="vein"||mined.Contains(VeinAnchor(r)))continue;
-   int i=int.Parse(r[1]);if((mask&(1<<i))==0)continue;
-   var hit=new Signal(labels[i]+" ≥"+r[8],N(r[5])+.5,N(r[6]),N(r[7])+.5,i==3?"C9CDD0":colors[i]);
-   hit.Key=VeinAnchor(r);
-   hit.Distance=new Target(hit.Name,hit.X,hit.Y,hit.Z).Distance(v.X,v.Y,v.Z);
-   if(hit.Distance>40)continue;
-   hit.Rank=(i==Priority?1000000:0)+Math.Min(40,N(r[8]))*2-hit.Distance-2*Math.Abs(hit.Y-v.Y);
-   eligible.Add(hit);
+ static readonly string[] symbols={"◆","⬢","■","○","▲","●","✚","★","■","◆"};
+ void ShowMining(Deck v){
+  MiningHit aim;
+  var hits=mining.Observe(data,v.X,v.Y,v.Z,FocusLock.Now,out aim);
+  foreach(var hit in hits){
+   int k=hit.Kind;
+   var name=Veins?labels[k]+" ≥"+hit.Count:labels[k];
+   var signal=new Signal(name,hit.X,hit.Y,hit.Z,k==3?"C9CDD0":colors[k],Veins?"●":symbols[k]);
+   signal.Key=hit.Key;signal.Rank=hit.Rank;
+   if(hit==aim)v.Aim=signal;
+   v.Add(signal);
   }
-  var ordered=eligible.OrderByDescending(o=>o.Rank).ToList();
-  v.Aim=oreLock.Pick("vein/"+mask+"/"+Priority,ordered,FocusLock.Now);
-  foreach(var hit in ordered.OrderByDescending(o=>o==v.Aim))v.Add(hit);
-  if(oreLock.Waiting)v.Empty="Veio sem sinal · reconferindo";
-  v.Extra="≥ mínimo observado · até 64 veios · "+mined.Count+" ocultos";
+  if(Veins){
+   v.Title="Veios · "+labels[Priority]+" primeiro";
+   v.Empty=oreLock.Waiting?"Veio sem sinal · reconferindo":"Sem veios observados no filtro";
+   v.Extra="≥ mínimo observado · até 64 veios · "+mining.Hidden+" ocultos";
+  }else{
+   if(filter>=0)v.Title="Foco · "+labels[filter];
+   if(v.Aim!=null)v.Extra="Alvo fixado · Ctrl + K para recalcular";
+   if(oreLock.Waiting)v.Empty="Alvo sem sinal · reconferindo";
+   else if(Nearest(data,mining.Mask).Count==0&&Nearest(data).Count>0)v.Empty="Sem sinal no filtro";
+  }
  }
  internal void StartPanel(){
   var handle=Handle;ShowTray();soundTimer.Start();LoadSelection();StartReader(0);timer.Start();
@@ -205,30 +185,7 @@ partial class Radar {
     }
    }else if(Discreet){
     v.Empty="Sem spoiler · navegação e alertas";
-   }else if(Veins){
-    ShowVeins(v);
-   }else{
-    string[] symbols={"◆","⬢","■","○","▲","●","✚","★","■","◆"};
-    var mask=filter<0?selected:1<<filter;
-    var result=Nearest(data,mask);
-    var choices=new List<Signal>();
-    foreach(var r in data.Where(row=>row[0]=="focus"||row[0].StartsWith("minecraft:"))){
-     int j=r[0]=="focus"?2:1;
-     int k=j==2?int.Parse(r[1]):Array.FindIndex(keys,key=>r[0].Contains(key));
-     if(k<0||(mask&(1<<k))==0)continue;
-     var hit=new Signal(labels[k],N(r[j])+.5,N(r[j+1]),N(r[j+2])+.5,k==3?"C9CDD0":colors[k],symbols[k]);
-     hit.Key=k+"/"+r[j]+"/"+r[j+1]+"/"+r[j+2];
-     hit.Distance=new Target(hit.Name,hit.X,hit.Y,hit.Z).Distance(v.X,v.Y,v.Z);
-     if(hit.Distance<=40.01)choices.Add(hit);
-    }
-    var ordered=choices.OrderBy(h=>h.Distance).ToList();
-    v.Aim=oreLock.Pick("ore/"+mask,ordered,FocusLock.Now);
-    foreach(var hit in ordered.OrderByDescending(h=>h==v.Aim).GroupBy(h=>h.Name).Select(g=>g.First()))v.Add(hit);
-    if(filter>=0)v.Title="Foco · "+labels[filter];
-    if(v.Aim!=null)v.Extra="Alvo fixado · Ctrl + K para recalcular";
-    if(oreLock.Waiting)v.Empty="Alvo sem sinal · reconferindo";
-    else if(result.Count==0&&Nearest(data).Count>0)v.Empty="Sem sinal no filtro";
-   }
+   }else ShowMining(v);
    if(!Returning&&!showTrail&&trail.home!=null&&route.Goal==null){
     var h=v.Block(trail.home,"Base",trail.ReturnHint(here));
     v.Add(h,false,true);

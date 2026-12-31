@@ -4,6 +4,21 @@ class CoreTests {
  static void Check(bool ok){if(!ok)throw new Exception("Core assertion failed");}
  static void Main(){
   RadarCharacterization.Run();
+  var mining=new MiningState();
+  for(int mask=1;mask<=1023;mask++){
+   mining.Select(mask);
+   var restored=new MiningState();
+   restored.ReadSelection(mining.WriteSelection().Split('\n'));
+   Check(restored.Selected==mask);
+   for(int kind=0;kind<10;kind++){
+    if((mask&(1<<kind))==0)continue;
+    restored.NextFilter();
+    Check(restored.Filter==kind&&restored.Mask==(1<<kind));
+   }
+   restored.NextFilter();
+   Check(restored.Filter==-1&&restored.Mask==mask);
+  }
+  Console.WriteLine("PASS 1023 mining filter round trips and focus cycles");
   double rad=Math.PI/180;
   var target=new Target("cow",-7,-51,-2);
   Check(target.Distance(-4,-55,-2)==5);

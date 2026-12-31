@@ -2,13 +2,16 @@
 Push-Location $PSScriptRoot
 try {
  New-Item -ItemType Directory -Force build|Out-Null
- & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /main:Verify /out:build\Verify.exe MicroHud.cs Unified.cs Controls.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico Places.cs WorldMenu.cs ShortcutMap.cs Health.cs HealthTests.cs MiningTests.cs CoreTests\RadarCharacterization.cs ResumeTests.cs InputTests.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs EngineTests.cs Session.cs Verify.cs src\Radar.cs fauna\Fauna.cs
+ & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /main:Verify /out:build\Verify.exe MicroHud.cs Unified.cs Controls.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico Places.cs WorldMenu.cs ShortcutMap.cs Health.cs HealthTests.cs MiningTests.cs JourneyTests.cs CoreTests\RadarCharacterization.cs ResumeTests.cs InputTests.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs EngineTests.cs Session.cs Verify.cs src\Radar.cs fauna\Fauna.cs
  if($LASTEXITCODE){throw "Verify"}
  $fixture=New-Item -ItemType Directory ("build/mining-"+[guid]::NewGuid())
  Copy-Item build/Verify.exe $fixture.FullName
  Set-Content "$fixture/GeoScan.portable" "Isolated mining tests"
  & "$fixture/Verify.exe" mining
  if($LASTEXITCODE){throw "Mining"}
+ Expand-Archive tests/profile-250.zip "$fixture/reference/mundos/m-REFERENCE/overworld"
+ & "$fixture/Verify.exe" journey
+ if($LASTEXITCODE){throw "Journey"}
  ./build/Verify.exe characterize
  if($LASTEXITCODE){throw "Radar characterization"}
  ./build/Verify.exe resume

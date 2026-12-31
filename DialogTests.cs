@@ -588,6 +588,59 @@ static class DialogTests {
   Console.WriteLine("PASS standalone Fauna WPF save error notice");
  }
 
+ static void TestUnifiedHostLifecycle() {
+  var prefsDir = Path.Combine(Session.DataRoot, "GeoScan");
+  Directory.CreateDirectory(prefsDir);
+  var legacy = Path.Combine(prefsDir, "ultima-morte.csv");
+
+  using (var radar = Radar.Embed(Process.GetCurrentProcess())) {
+   radar.Sample(ParseRows(LiveFrame));
+   File.WriteAllText(legacy, "death,10,20,30,3");
+   bool rejected = false;
+   try { radar.Bind("DimInvalida", radar.Generation, true); }
+   catch (InvalidDataException) { rejected = true; }
+   Assert(rejected, "Radar.Bind must reject legacy death dimension outside 0..2");
+
+   const string validLegacy = "death,14,64,-8,0";
+   File.WriteAllText(legacy, validLegacy);
+   radar.Bind("HostImport", radar.Generation, true);
+   Assert(File.ReadAllText(legacy) == validLegacy, "Radar.Bind import must preserve ultima-morte.csv");
+   var importedDeath = new Places(prefsDir, "HostImport", 0).Death;
+   Assert(File.Exists(importedDeath) && File.ReadAllText(importedDeath).Trim() == validLegacy, "Radar.Bind import missing target death file");
+   Assert(radar.Profile == "Temporário", "Radar.Bind import must not auto-activate profile");
+
+   var hud = new MicroHud();
+   using (var f = new Fauna()) {
+    f.TemporarySpecies(Enumerable.Repeat(true, f.Species.Length).ToArray());
+    f.FocusIndex = 0;
+    InvokeMethod(f, "Receive", "0,20,0,0|cow,6,20,0,1");
+    f.ShowAnimal(hud);
+    Assert(f.View().Aim != null && f.View().Aim.Key == "cow/1", "Fauna embedded Receive/View mismatch");
+    f.Close();
+   }
+   hud.Close();
+   radar.Close();
+  }
+
+  var u = (Unified)Activator.CreateInstance(typeof(Unified), Flags, null, new object[] { Process.GetCurrentProcess() }, null);
+  var embeddedRadar = (Radar)GetMember(u, "radar");
+  try {
+   u.Show();
+   Assert(WaitUntil(() => u.IsLoaded), "Unified host lifecycle window did not load");
+   Pump(30);
+   var unusedHandle = embeddedRadar.Handle;
+   embeddedRadar.Close();
+   Assert(WaitUntil(() => !u.IsLoaded), "Closing embedded Radar must close Unified without second prompt");
+  } finally {
+   if (u.IsLoaded) {
+    typeof(Unified).GetField("ending", Flags).SetValue(u, true);
+    WpfDialogs.CloseOwned(u);
+    u.Close();
+   }
+  }
+  Console.WriteLine("PASS Unified host lifecycle, Radar.Bind import, Fauna ShowAnimal and Radar close propagation");
+ }
+
  internal static void Run() {
   Assert(Session.Portable, "DialogTests must run in isolated portable mode");
   WpfDialogs.DialogTestMode = true;
@@ -596,6 +649,7 @@ static class DialogTests {
    TestStandaloneOreSelectorLifecycle();
    TestStandaloneWorldProfileAndImport();
    TestUnifiedExitNoticesAndModalFlow();
+   TestUnifiedHostLifecycle();
    TestStandaloneFaunaSaveErrorNotice();
    TestSessionErrorNotice();
    Console.WriteLine("PASS all WPF dialog STA regression tests");

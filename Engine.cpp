@@ -72,7 +72,7 @@ int main(int argc,char **argv){
  // Remember positions only. A position must still exist in the current confirmed scan.
  std::set<Pos> recent;
  std::string terrain;
- ULONGLONG epoch=1,jobEpoch=0;
+ ULONGLONG epoch=GetTickCount64(),jobEpoch=0;
  std::set<A> lastSections;
  bool haveYaw=false;float priorYaw=0;
  while(true){
@@ -94,6 +94,7 @@ int main(int argc,char **argv){
   if(pending.valid()&&pending.wait_for(std::chrono::seconds(0))==std::future_status::ready){
    auto ready=pending.get();
    if(jobMode==plan&&jobEpoch==epoch){
+    if(radar.active&&!ready.terrain.empty())chunks=std::move(ready.terrain);
     idx=std::move(ready);indexed=now;next=now+(radar.active?1100:4000);
     std::erase_if(tags,[&](auto &pair){return !idx.animals.count(pair.first);});
    }
@@ -130,17 +131,19 @@ int main(int argc,char **argv){
   }
   // No shared validated section means continuity is unknown, never a world ID.
   if(!ok||!camera||pos[1]<-6400||pos[1]>=32000)sections.clear();
-  if(!lastSections.empty()&&std::none_of(sections.begin(),sections.end(),[&](A a){return lastSections.count(a);})){
+  // A missing frame supplies no world identity. Compare the next valid sections.
+  if(!sections.empty()&&!lastSections.empty()&&std::none_of(sections.begin(),sections.end(),[&](A a){return lastSections.count(a);})){
    ++epoch;recent.clear();terrain.clear();previous.clear();tags.clear();idx={};indexed=next=0;
   }
-  lastSections=std::move(sections);
+  if(!sections.empty())lastSections=std::move(sections);
   radar.epoch=fauna.epoch=epoch;
   radar.sampled=fauna.sampled=fauna.validated=now;
   radar.indexTime=fauna.indexTime=indexed;
   haveYaw=camera&&ok;priorYaw=yaw;
   if(!ok||pos[1]<-6400||pos[1]>=32000){
    radar.send("");fauna.send("");terrain.clear();previous.clear();
-   if(++misses>=12){if(radar.active)discover();next=0;misses=0;}
+   if(!misses){recent.clear();tags.clear();}
+   if(++misses>=5){if(radar.active)discover();next=0;misses=0;}
   }else{
    misses=0;
    if(radar.active){

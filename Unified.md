@@ -1,4 +1,4 @@
-﻿# GeoScan 2.4.1 · Janela unificada
+﻿# GeoScan 2.4.3 · Janela unificada
 
 O instalador MSI adiciona o GeoScan ao menu Iniciar do usuário atual. Para remover o aplicativo, use Aplicativos instalados no Windows. Os perfis ficam em %LOCALAPPDATA% e são preservados.
 
@@ -12,7 +12,9 @@ A edição portátil é independente. Extraia o ZIP em uma pasta com permissão 
 3. **Ambos** mostra os dois painéis. **Radar** e **Fauna** deixam só um à vista e escolhem o alvo do HUD. O monitoramento do Warden continua nos três modos.
 4. **Ligar HUD** mostra uma faixa no topo enquanto o Minecraft está em primeiro plano. **Alvo** alterna entre o minério e o animal mais próximos do filtro. O HUD só usa animais com leitura atual. A distância considera a altura. A seta curva indica o giro e a vertical mostra quantos blocos subir ou descer. O aviso do Warden tem prioridade.
 5. **Minérios** abre o filtro. Use **Espécies** para selecionar o grupo ou **Buscar** para procurar uma espécie. Para sair da busca, selecione **Usar filtros**. Os arquivos de filtros são compartilhados com as versões separadas.
-6. **Menu** abre o perfil do mundo, histórico, base, retorno aos itens, som e outros controles. Escolha o perfil toda vez que entrar em um mundo. A leitura começa em modo temporário.
+6. **Menu** abre o perfil do mundo, histórico, base, retorno aos itens, som e outros controles. Na primeira visita, confirme o perfil em **Lugares → Escolher mundo**. O GeoScan tenta reconhecê-lo em retornos futuros. **Auto** indica uma estimativa. Confira o nome antes de marcar lugares. O diagnóstico (Ctrl + J) informa a origem da identificação.
+
+O motor não fornece um ID do Realm. O reconhecimento procura coincidência única da última morte observada em leituras consecutivas ou de pelo menos seis veios em três chunks já conhecidos. As referências ficam no PC e não são aprendidas no modo sem spoiler. Mundos clonados ou com a mesma geração podem se parecer. Se faltar sinal ou houver conflito, use **Mortes → Sem perfil** e escolha o mundo manualmente. **Iniciar sessão temporária** desativa o reconhecimento até ativar um perfil ou reabrir o aplicativo.
 7. **Fixar** mantém a janela acima das outras. A posição é salva ao sair. Ctrl + Shift + G solicita confirmação antes de fechar somente o GeoScan.
 
 Só aparecem entidades e blocos disponibilizados pelo jogo. Sem leitura confiável, o HUD informa que o Warden não está monitorado. A faixa foi testada no Minecraft em janela e em tela cheia com F11 a 1920 × 1080. Tela cheia exclusiva e a troca entre monitores com escalas diferentes ainda precisam de validação.
@@ -36,7 +38,7 @@ O guia verifica o sinal dos dois painéis. Escolha o perfil certo e a posição 
 
 ## Histórico de mortes
 
-Abra **Mortes → Escolher mundo**, selecione o mundo e clique em **Ativar perfil**. Escolha as coordenadas para seguir em linha direta. Outra morte detectada entra na lista sem trocar o ponto escolhido. Para encerrar, use **Mortes → Parar resgate**. Após perder o sinal, confirme o perfil e escolha o ponto novamente.
+Abra **Mortes → Escolher mundo**, selecione o mundo e clique em **Ativar perfil**. Escolha as coordenadas para seguir em linha direta. Outra morte detectada entra na lista sem trocar o ponto escolhido. Para encerrar, use **Mortes → Parar resgate**. Durante uma falha, a direção fica pausada. Em até cinco segundos, o resgate e o retorno à base podem voltar com a mesma leitura contínua do terreno. Se o vínculo se perder, confirme o mesmo perfil em até um minuto para retomar o destino salvo. Em outro mundo, escolha o perfil correspondente.
 
 O histórico local guarda até 4096 registros da Superfície por perfil. O horário indica quando a leitura foi observada. Sem perfil ativo, as observações ficam separadas em **Sem perfil** e exigem confirmação do mundo antes de navegar. A primeira leitura da bússola pode ser antiga. Mortes no mesmo bloco podem gerar uma leitura idêntica. A lista não confirma a presença de itens.
 

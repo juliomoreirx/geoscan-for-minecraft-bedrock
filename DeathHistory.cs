@@ -29,6 +29,7 @@ sealed class DeathLog {
  readonly string file;
  internal DeathLog(string folder){file=Path.Combine(folder,"mortes-v1.txt");}
  internal List<DeathEntry> Load(){return All().Where(r=>r.Kind!="hidden").ToList();}
+ internal DeathEntry Latest {get{return All().FirstOrDefault();}}
  internal bool Empty {get{return All().Count==0;}}
  internal void Remove(DeathEntry item){
   var all=All();int i=all.FindIndex(r=>r.Encode()==item.Encode());
@@ -54,16 +55,106 @@ sealed class DeathLog {
 }
 partial class Radar {
  internal DeathEntry selectedDeath;
+ internal bool manualSession;
+ Places suspendedWorld;
+ DeathEntry suspendedTarget;
+ bool suspendedHome,suspendedOther;
+ string suspendedReason;
+ ulong signalToken;
+ readonly System.Diagnostics.Stopwatch gap=new System.Diagnostics.Stopwatch();
+ partial void SuspendNavigation(){
+  if(places==null||Session.Replay)return;
+  suspendedWorld=places;suspendedTarget=selectedDeath;suspendedHome=returnHome;
+  suspendedOther=unassignedSelection;suspendedReason=AutoReason;gap.Restart();
+ }
+ partial void ResumeNavigation(){
+  if(places==null||suspendedWorld==null)return;
+  var previous=suspendedWorld;suspendedWorld=null;
+  if(previous.Home!=places.Home||gap.ElapsedMilliseconds>60000)return;
+  try{
+   if(suspendedTarget!=null&&Journal(suspendedOther).Load().Any(x=>x.Encode()==suspendedTarget.Encode())){
+    selectedDeath=suspendedTarget;unassignedSelection=suspendedOther;recovery.active=true;
+   }else if(suspendedHome&&trail.home!=null)returnHome=true;
+  }catch(Exception ex){HistoryError=ex.Message;}
+ }
+ internal void CheckContinuity(ulong token){
+  bool resume=token!=0&&signalToken==token&&places==null&&suspendedWorld!=null&&gap.ElapsedMilliseconds<5000;
+  signalToken=token;
+  if(!resume)return;
+  try{SetWorld(suspendedWorld);AutoReason=suspendedReason;}
+  catch(Exception ex){suspendedWorld=null;HistoryError=ex.Message;}
+ }
+ internal void CancelResume(){suspendedWorld=null;suspendedTarget=null;}
+ internal string AutoReason="";
+ internal string ProfileDisplay {get{return AutoReason==""?Profile:"Auto · "+Profile;}}
+ internal string recognitionRoot=null;
+ string previousDeath;
+ int consistent;
+ long nextLearn,nextCheck;
+ string candidate;
+ partial void ResetRecognition(){
+  if(places!=null)manualSession=false;
+  AutoReason="";previousDeath=candidate=null;consistent=0;nextLearn=nextCheck=0;
+ }
+ static string Landmarks(Places w){return Path.Combine(Path.GetDirectoryName(w.Home),"referencias-v1.txt");}
+ static string[] KeysFor(List<string[]> rows){
+  return rows.Where(r=>r.Length==9&&r[0]=="vein").Select(r=>String.Join(",",r.Skip(1).Take(4))).Distinct().Take(64).ToArray();
+ }
+ static bool TerrainMatch(string file,string[] keys){
+  if(keys.Length<6||!File.Exists(file))return false;
+  var matches=keys.Intersect(File.ReadLines(file).Take(4096)).ToArray();
+  if(matches.Length<6)return false;
+  return matches.Select(k=>k.Split(',')).Select(k=>(int.Parse(k[1])>>4)+","+(int.Parse(k[3])>>4)).Distinct().Count()>=3;
+ }
+ partial void Recognize(List<string[]> rows){
+  if(Session.Replay||manualSession||(recognitionRoot==null&&engine==null))return;
+  if(engine!=null)CheckContinuity(engine.Continuity);
+  var death=rows.Find(r=>r.Length==5&&r[0]=="death"&&r[4]=="0");
+  string current=death==null?null:String.Join("|",death.Skip(1).Take(3));
+  bool stable=current!=null&&current==previousDeath;previousDeath=current;
+  long now=DateTime.UtcNow.Ticks;
+  try{
+   if(places!=null){
+    if(now<nextLearn||Discreet||health.State!=Health.Live)return;
+    nextLearn=now+TimeSpan.TicksPerSecond*5;
+    var marks=KeysFor(rows);if(marks.Length<6)return;
+    var path=Landmarks(places);
+    var old=File.Exists(path)?File.ReadLines(path).Take(4096).ToArray():new string[0];
+    if(marks.Except(old).Any())Places.Write(path,String.Join(Environment.NewLine,marks.Concat(old).Distinct().Take(4096)));
+    return;
+   }
+   if(health.State!=Health.Live){candidate=null;consistent=0;return;}
+   if(now<nextCheck)return;
+   if(current!=null&&!stable)return;
+   nextCheck=now+TimeSpan.TicksPerMillisecond*500;
+   var root=recognitionRoot??prefsDir;
+   var keys=Discreet?new string[0]:KeysFor(rows);
+   var hits=new List<Places>();string reason="";
+   foreach(string name in Places.List(root)){
+    var w=new Places(root,name,0);
+    var last=new DeathLog(Path.GetDirectoryName(w.Home)).Latest;
+    bool same=stable&&last!=null&&(last.Kind=="observed"||last.Kind=="event")&&String.Join("|",last.At)==current;
+    bool terrain=TerrainMatch(Landmarks(w),keys);
+    if(terrain||same){hits.Add(w);reason=terrain?"terreno":"última morte";}
+   }
+   if(hits.Count!=1){candidate=null;consistent=0;return;}
+   string match=hits[0].Name;
+   consistent=candidate==match?consistent+1:1;candidate=match;
+   if(consistent<2&&reason=="terreno")return;
+   SetWorld(hits[0]);AutoReason=reason;
+   if(stable)ReadDeath(death);
+  }catch(Exception ex){candidate=null;consistent=0;HistoryError="Perfil automático indisponível · "+ex.Message;}
+ }
  internal string HistoryError="";
  bool unassignedSelection;
  internal bool NewDeath;
  int[] recorded;
  internal DeathLog Journal(bool unassigned){
-  if(unassigned)return new DeathLog(Path.Combine(prefsDir,"sem-perfil","overworld"));
+  if(unassigned)return new DeathLog(Path.Combine(recognitionRoot??prefsDir,"sem-perfil","overworld"));
   if(places==null)throw new InvalidOperationException("Selecione o perfil do mundo.");
   return new DeathLog(Path.GetDirectoryName(places.Home));
  }
- partial void ClearDestination(){selectedDeath=null;NewDeath=false;}
+ partial void ClearDestination(){CancelResume();selectedDeath=null;NewDeath=false;}
  partial void StartHistory(){
   if(places==null||Session.Replay||compass.point==null||compass.dimension!=0)return;
   try{
@@ -113,7 +204,7 @@ partial class Unified {
   bool other=radar.Profile=="Temporário";int page=0;
   Action refresh=null;refresh=()=>{
    list.Children.Clear();scroll.ScrollToTop();error.Text=radar.HistoryError;
-   heading.Text=other?"Sem perfil · confirme o mundo antes de seguir":radar.Profile;
+   heading.Text=other?"Sem perfil · confirme o mundo antes de seguir":radar.ProfileDisplay;
    try{
     var entries=radar.Journal(other).Load();
     page=Math.Min(page,Math.Max(0,(entries.Count-1)/12));

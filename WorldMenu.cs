@@ -3,8 +3,12 @@ using System.IO;
 using System.Windows.Forms;
 
 partial class Radar {
+ partial void SuspendNavigation();
+ partial void ResumeNavigation();
  partial void ChangeRoute();
  partial void StartHistory();
+ partial void Recognize(System.Collections.Generic.List<string[]> rows);
+ partial void ResetRecognition();
  partial void ClearDestination();
  partial void MoveRoute(int[] pos,bool death);
  Places places;
@@ -15,10 +19,10 @@ partial class Radar {
   var points=new CompassPoint[3];
   for(int i=0;i<3;i++)points[i]=new CompassPoint(world==null?null:world.InDimension(i).Death);
   var next=new Recovery(world==null?null:world.Manual);
-  ChangeRoute();
+  ChangeRoute();ResetRecognition();
   places=world;deaths=points;compass=points[0];recovery=next;StartHistory();
   trail.home=home;trail.points.Clear();away=manualView=returnHome=showTrail=showDrops=showSites=false;
-  drops=new Drops();arrival.Reset();chosen=null;generation++;Invalidate();
+  drops=new Drops();arrival.Reset();chosen=null;generation++;ResumeNavigation();Invalidate();
  }
  bool ReadDeath(string[] row){
   int dim=0;

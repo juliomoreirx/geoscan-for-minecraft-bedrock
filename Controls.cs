@@ -13,12 +13,12 @@ partial class Fauna {internal string Checkup(){return health.Summary();}}
 partial class Radar {
  internal string Checkup(){
   return health.Summary()+"\r\nWarden · "+(health.Fresh&&health.Monitored?"monitorado":"sem monitoramento")+
-   "\r\nSom · "+(pulse.Failed?"erro":pulse.Enabled?"ligado":"desligado")+"\r\nPerfil · "+(places==null?"temporário":"confirmado manualmente");
+   "\r\nSom · "+(pulse.Failed?"erro":pulse.Enabled?"ligado":"desligado")+"\r\nPerfil · "+(places==null?"temporário":AutoReason!=""?"inferido por "+AutoReason:"confirmado manualmente");
  }
 }
 partial class Unified {
  internal string DiagnosticReport(){
-  return "GeoScan 2.4.1 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
+  return "GeoScan 2.4.3 · "+(Session.Portable?"Portátil · ":"")+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+
    "\r\nBedrock compatível · "+Health.Package.Split('_')[1]+
    "\r\nMotor local · "+(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))?"arquivo presente":"arquivo ausente")+
    "\r\nRadar · "+radar.Checkup()+"\r\nFauna · "+fauna.Checkup()+

@@ -14,8 +14,8 @@ using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("GeoScan")]
 [assembly:System.Reflection.AssemblyProduct("GeoScan")]
 [assembly:System.Reflection.AssemblyDescription("Radar e navegação de expedições")]
-[assembly:System.Reflection.AssemblyVersion("2.4.1.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.4.1.0")]
+[assembly:System.Reflection.AssemblyVersion("2.4.3.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.4.3.0")]
 
 partial class Radar {
  internal static Radar Embed(Process game){
@@ -190,9 +190,9 @@ partial class Unified : Window {
   hud.Content=radar.HudOn?"HUD ligado":"Ligar HUD";
   hud.Foreground=radar.HudOn?mint:white;
   status.Text="Radar · "+radar.StatusText+"     Fauna · "+fauna.StatusText;
-  if((string)profileButton.ToolTip!=radar.Profile){
-   profileButton.ToolTip=radar.Profile;
-   var label=radar.Profile;
+  if((string)profileButton.ToolTip!=radar.ProfileDisplay){
+   profileButton.ToolTip=radar.ProfileDisplay;
+   var label=radar.ProfileDisplay;
    profileButton.Content=label=="Temporário"?"Escolher mundo":label.Length>12?label.Substring(0,11)+"…":label;
    AutomationProperties.SetName(profileButton,"Escolher mundo. Perfil atual "+label);
   }
@@ -257,7 +257,7 @@ partial class Unified : Window {
   ShowActivated=false;
   radar=Radar.Embed(game);
   fauna=new Fauna{embedded=true,TopLevel=false,ShowInTaskbar=false};
-  Title=Session.Portable?"GeoScan 2.4.1 · Portátil":"GeoScan 2.4.1";WindowStartupLocation=WindowStartupLocation.CenterScreen;
+  Title=Session.Portable?"GeoScan 2.4.3 · Portátil":"GeoScan 2.4.3";WindowStartupLocation=WindowStartupLocation.CenterScreen;
   ResizeMode=ResizeMode.CanMinimize;SizeToContent=SizeToContent.Height;
   Background=Ink("061216");FontFamily=new FontFamily("Segoe UI");
   var root=new StackPanel{Margin=new Thickness(10)};
@@ -277,7 +277,7 @@ partial class Unified : Window {
     brand.Children.Add(new Image{Source=Icon,Width=27,Height=27,Margin=new Thickness(0,0,9,0)});
    }
   }
-  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.4.1",mint,12));
+  brand.Children.Add(Text("GeoScan",white,21));brand.Children.Add(Text("   2.4.3",mint,12));
   header.Children.Add(brand);
   panels=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
   left=mines.Card;right=wildlife.Card;
@@ -359,7 +359,7 @@ partial class Unified : Window {
  [STAThread]static void Main(){
   AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges",false);
   using(var mutex=new System.Threading.Mutex(false,"Local\\GeoScanUnified")){
-   try{if(!mutex.WaitOne(0)){MessageBox.Show("O GeoScan já está aberto. Para trocar de versão, encerre apenas o painel anterior e abra esta versão novamente.","GeoScan 2.4.1");return;}}catch(System.Threading.AbandonedMutexException){}
+   try{if(!mutex.WaitOne(0)){MessageBox.Show("O GeoScan já está aberto. Para trocar de versão, encerre apenas o painel anterior e abra esta versão novamente.","GeoScan 2.4.3");return;}}catch(System.Threading.AbandonedMutexException){}
    if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"))){
     MessageBox.Show("Extraia o ZIP inteiro e mantenha GeoScanEngine.exe junto do GeoScan.");return;
    }

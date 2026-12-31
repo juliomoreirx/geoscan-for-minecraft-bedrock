@@ -109,9 +109,9 @@ partial class Unified {
    }
    if(!v.HasPlayer){
     rows.Children.Clear();
-    var help=Text(v.State==Health.Blocked?"Verifique a versão do jogo":v.State==Health.Waiting?"Carregue o mundo":"Reconectando ao jogo",white,15);
+    var help=Text(v.State==Health.Blocked?"Verifique a versão do jogo":v.State==Health.Waiting?"Carregue o mundo":"Aguardando nova leitura",white,15);
     help.TextWrapping=TextWrapping.Wrap;help.Margin=new Thickness(0,24,5,8);rows.Children.Add(help);
-    var body=Text(v.State==Health.Blocked?"A leitura foi suspensa por segurança.":"O painel será atualizado assim que a leitura da Superfície estiver disponível.",muted,13);
+    var body=Text(v.State==Health.Blocked?"A leitura foi suspensa por segurança.":"A direção fica pausada até o jogo fornecer uma posição válida na Superfície.",muted,13);
     body.TextWrapping=TextWrapping.Wrap;body.Margin=new Thickness(0,0,6,0);rows.Children.Add(body);
     scale.Text="SEM SINAL";layer.Foreground=warn;
    }else if(v.Rows.Count==0){

@@ -107,6 +107,11 @@ Index indexAnimals(bool fauna=true,bool radar=false) {
     for (size_t i = 0; i + sizeof(Actor) <= n; i += 8) {
 #ifdef GEOSCAN_ENGINE
       if(radar){
+        A region[3];memcpy(region,b+i,24);
+        if(region[0]&&region[1]-region[0]==2496&&region[2]>=region[1]&&region[2]-region[1]<=2496){
+          int d[8];
+          if(rd(base+i-456,d,32)&&bounds(d))result.terrain.push_back({base+i,region[0],d[0],d[2]});
+        }
         auto &actor=*(localpose::Actor *)(b+i);
         if(loot::item(actor))result.items.insert(base+i);
         else if(loot::warden(actor)){result.items.insert(base+i);urgent::offer(base+i);}

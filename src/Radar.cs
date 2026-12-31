@@ -273,7 +273,7 @@ partial class Radar:Form {
  readonly Health health=new Health();
  internal Action AlertChanged=null;
  void ClearReading(){
-  if(data.Count>0||places!=null)SetWorld(null);
+  if(data.Count>0||places!=null){SuspendNavigation();SetWorld(null);}
   data.Clear();threat=null;warningLevel=0;IndexSites();chosen=null;recovery.last=null;compass.Update(null);Invalidate();
   if(AlertChanged!=null)AlertChanged();
  }
@@ -680,6 +680,7 @@ partial class Radar:Form {
  internal void Sample(List<string[]> ready){
   var frame=String.Join("|",ready.ConvertAll(r=>String.Join(",",r)));
   if(!health.Accept(frame,true,engine==null?0:engine.QueueMs)){ClearReading();if(Session.Recording)Session.Record("");return;}
+  Recognize(ready);
   if(Discreet){
    ready=SafeRows(ready);
    frame=String.Join("|",ready.ConvertAll(r=>String.Join(",",r)));

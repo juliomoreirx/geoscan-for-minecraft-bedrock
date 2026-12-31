@@ -2,8 +2,29 @@
 using GeoScan.Core;
 class CoreTests {
  static void Check(bool ok){if(!ok)throw new Exception("Core assertion failed");}
+ static void CheckSession(){
+  var session=new RadarSession();
+  var folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  var world=new Places(folder,"Offline",0);
+  Action<Places> bind=w=>session.SetWorld(w,session.ResetRoute,()=>{});
+  bind(world);
+  session.route.Navigate(new Pin{Id=7,Name="Ponto",At=new[]{4,20,8}});
+  session.gate.Lost(20);
+  Check(!session.gate.Expired(4019)&&session.gate.Expired(4020));
+  session.Suspend(bind);
+  Check(session.SuspendedWorld=="OFFLINE"&&session.route.Goal==null&&session.places==null);
+  try{session.Resume(false,bind);throw new Exception("resumed without live data");}
+  catch(InvalidOperationException){}
+  session.Resume(true,bind);
+  Check(session.route.PinId==7&&session.places==world&&session.SuspendedWorld==null);
+  session.Suspend(bind);
+  bind(new Places(folder,"Other",0));
+  Check(session.SuspendedWorld==null&&session.route.Goal==null);
+  Console.WriteLine("PASS Core session without UI, timeout, guarded resume and switch");
+ }
  static void Main(){
   RadarCharacterization.Run();
+  CheckSession();
   var mining=new MiningState();
   for(int mask=1;mask<=1023;mask++){
    mining.Select(mask);

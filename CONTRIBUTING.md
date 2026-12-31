@@ -1,4 +1,4 @@
-# Contribuir com o GeoScan
+﻿# Contribuir com o GeoScan
 
 Faça um fork, crie uma branch para cada mudança e envie um pull request com o comportamento esperado e os testes executados. Para alterar uma dependência principal, descreva a proposta antes em uma issue.
 
@@ -27,7 +27,7 @@ O teste do MSI confere a estrutura e a extração administrativa. Para avaliar u
 | Leitura externa | `Engine.cpp`, `src/acquisition`, `fauna/animals.cpp`, `Bedrock.profile` |
 | Comunicação e validade do sinal | `EngineClient.cs`, `Health.cs`, `Session.cs` |
 | Interface WPF | `Unified.cs`, `Controls.cs`, `DeckView.cs`, `MicroHud.cs` |
-| Navegação e persistência | `Core`, `Journey.cs`, `Trips.cs`, `Places.cs`, `DeathHistory.cs` |
+| Navegação e persistência | `Core/Journey.cs`, `Core/RadarSession.cs`, `Core/Recovery.cs`, `Core/Places.cs`, `Journey.cs` (SQLite), `Trips.cs`, `DeathHistory.cs` |
 | Filtros e expedições | `DeckData.cs`, `Expedition.cs`, `fauna/Fauna.cs` |
 
 ## Antes do pull request

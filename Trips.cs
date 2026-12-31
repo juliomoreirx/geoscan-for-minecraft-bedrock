@@ -5,37 +5,23 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
 
-partial class Stash {
- internal FlightLog Flight;
- internal long LastReading;
- internal System.Collections.Generic.List<Visit> Rescue;
- internal Journey Route;
- internal DeathEntry Selected;
- internal bool Unassigned;
-}
 partial class Radar {
- partial void CaptureRoute(Stash s){
-  s.Flight=flight;s.LastReading=lastReading;s.Rescue=rescuePath;s.Route=route.Snapshot();
-  s.Selected=selectedDeath;s.Unassigned=unassignedSelection;
- }
- partial void RestoreRoute(Stash s){
-  flight=s.Flight;lastReading=s.LastReading;rescuePath=s.Rescue;route.Restore(s.Route);
-  selectedDeath=s.Selected;unassignedSelection=s.Unassigned;
+ partial void ReopenRoute(){
   if(route.Recording||route.Cursor>=0)store=new RouteDb(places);
  }
- readonly Journey route=new Journey();
+ Journey route {get{return session.route;}}
  RouteDb store;
  internal bool HasBase {get{return trail.home!=null;}}
- System.Collections.Generic.List<Visit> rescuePath;
+ System.Collections.Generic.List<Visit> rescuePath {get{return session.rescuePath;}set{session.rescuePath=value;}}
  int[] RescueStep(int[] pos){
   if(!UsingCompass||!compass.fresh||compass.dimension!=0)return null;
   return Rescue.StepTowardDeath(rescuePath,pos,compass.point);
  }
  internal bool PriorityRoute(){return recovery.active||Returning||showTrail||route.Goal!=null;}
- FlightLog flight=new FlightLog();
- long lastReading;
+ FlightLog flight {get{return session.flight;}}
+ long lastReading {get{return session.lastReading;}set{session.lastReading=value;}}
  internal string FlightStatus="";
- partial void ChangeRoute(){ResetHistory();ResetVeins();rescuePath=null;flight=new FlightLog();lastReading=0;FlightStatus="";route.Stop();if(store!=null){store.Dispose();store=null;}}
+ partial void ChangeRoute(){session.ResetRoute();ResetVeins();FlightStatus="";if(store!=null){store.Dispose();store=null;}}
  partial void MoveRoute(int[] pos,bool death){
   RecordDeath(death);
   if(death)rescuePath=null;

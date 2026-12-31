@@ -2,6 +2,37 @@
 using GeoScan.Core;
 class CoreTests {
  static void Check(bool ok){if(!ok)throw new Exception("Core assertion failed");}
+ static void CheckFauna(){
+  var start = new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+  const string empty = "0,10,0,90", far = empty+"|cow,9,10,0,1";
+  var f = new FaunaState { FocusIndex = 0 };
+  Action<string,int> sample = (line,ms) => f.Receive(line,ms,start.AddMilliseconds(ms));
+  sample(far,0);
+  sample(empty,599999);
+  Check(f.Observe(599999).Past.Key=="cow/1");
+  sample(empty,600000);
+  Check(f.Observe(600000).Past==null);
+  sample(empty+"|cow,8,10,0,2",601000);
+  sample(empty,602999);
+  Check(f.Observe(602999).Past.Key=="cow/2");
+  sample(empty,603000);
+  Check(f.Observe(603000).Past==null);
+  sample(far,610000);
+  f.Timeout(610001);
+  Check(f.Observe(610001).Past==null);
+  sample(empty,614000);
+  Check(f.Observe(614000).Past!=null);
+  sample(null,615000);
+  sample("",618000);
+  sample(empty,619000);
+  Check(f.Observe(619000).Past==null);
+  sample(far,620000);
+  Check(f.Observe(620000).Aim.Key=="cow/1");
+  sample(far+"|cow,1,10,0,2",621000);
+  FaunaState.Spot closest;
+  f.Nearest(out closest);
+  Check(closest.Key=="cow/2" && f.Observe(621000).Aim.Key=="cow/1");
+ }
  static void CheckSession(){
   var session=new RadarSession();
   var folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid().ToString("N"));
@@ -24,6 +55,7 @@ class CoreTests {
  }
  static void Main(){
   RadarCharacterization.Run();
+  CheckFauna();
   CheckSession();
   var mining=new MiningState();
   for(int mask=1;mask<=1023;mask++){

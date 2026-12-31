@@ -50,14 +50,14 @@ partial class Fauna {
   FocusIndex=0;
   Receive(far);
   // Age the sighting without ten minutes of wall-clock waiting.
-  sightings["cow/1"].Seen=DateTime.UtcNow.AddSeconds(-599);
+  state.sightings["cow/1"].Seen=DateTime.UtcNow.AddSeconds(-599);
   Receive(empty);
   CheckAnimal(View().Aim.Historic,"distant memory at 599s");
-  sightings["cow/1"].Seen=DateTime.UtcNow.AddMinutes(-10);
+  state.sightings["cow/1"].Seen=DateTime.UtcNow.AddMinutes(-10);
   Receive(empty);
   CheckAnimal(View().Aim==null,"expired at 600s");
   Receive(empty+"|cow,8,20,0,1");
-  sightings["cow/1"].Seen=DateTime.UtcNow.AddSeconds(-2);
+  state.sightings["cow/1"].Seen=DateTime.UtcNow.AddSeconds(-2);
   Receive(empty);
   CheckAnimal(View().Aim==null,"near target expires");
   Receive(far);Receive("");

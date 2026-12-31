@@ -15,7 +15,7 @@ try{
   clang++ "-DGEOSCAN_PACKAGE=$profile" -DGEOSCAN_PREVIEW -O3 -std=c++20 -static Engine.cpp -o "$out/PreviewEngine.exe"
   if($LASTEXITCODE){throw 'Preview engine'}
  }
- & "$framework/csc.exe" /nologo /target:winexe /main:Unified /win32manifest:GeoScan.manifest "/out:$app" /win32icon:src\GeoScan.ico "/lib:$framework\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico @flags Unified.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs Controls.cs MicroHud.cs WorldMenu.cs ShortcutMap.cs Session.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs Core\Journey.cs Core\Places.cs Core\Recovery.cs Core\RadarSession.cs Health.cs src\Radar.cs fauna\Fauna.cs
+ & "$framework/csc.exe" /nologo /target:winexe /main:Unified /win32manifest:GeoScan.manifest "/out:$app" /win32icon:src\GeoScan.ico "/lib:$framework\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico @flags Unified.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs Controls.cs MicroHud.cs WorldMenu.cs ShortcutMap.cs Session.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs Core\FaunaState.cs Core\Journey.cs Core\Places.cs Core\Recovery.cs Core\RadarSession.cs Health.cs src\Radar.cs fauna\Fauna.cs
  if($LASTEXITCODE){throw 'Unified'}
  Copy-Item build/GeoScanEngine.exe $engine -Force
  if(!$TestPanel){

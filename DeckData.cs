@@ -89,7 +89,7 @@ partial class Radar {
   }
  }
  internal string[] OreLabels {get{return labels;}}
- internal void ApplyOres(int mask){SelectOres(mask);SaveSelection();Normal();}
+ internal void ApplyOres(int mask,System.Windows.Window owner=null){SelectOres(mask);SaveSelection(owner);Normal();}
  internal void Normal(){selectedDeath=null;NewDeath=false;if(route.Goal!=null)route.Stop();returnHome=showTrail=showSites=showDrops=recovery.active=manualView=false;}
  internal string BaseLabel {get{return trail.home==null?"Marcar base":"Limpar base";}}
  internal string AudioLabel {get{return pulse.Failed?"Erro no som do Warden · reconfigurar":pulse.Enabled?"Silenciar Warden":"Ativar som do Warden";}}
@@ -116,9 +116,8 @@ partial class Radar {
  internal string[] Worlds {get{return Places.List(prefsDir);}}
  internal void Bind(string name,int token,bool import){
   if(import){
-   var legacy=Path.Combine(prefsDir,"ultima-morte.csv");
-   var fields=File.ReadAllText(legacy).Trim().Split(',');int dim;
-   if(fields.Length!=5||!int.TryParse(fields[4],out dim))throw new InvalidDataException("Morte antiga inválida.");
+   string legacy;
+   int dim=ReadLegacyDeathDimension(out legacy);
    new Places(prefsDir,name,dim).Import(legacy);return;
   }
   if(token!=generation||health.State!=Health.Live||!health.Fresh)throw new InvalidOperationException("Confirme o mundo novamente com leitura ao vivo.");

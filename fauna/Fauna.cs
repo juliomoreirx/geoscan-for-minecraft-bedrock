@@ -128,9 +128,9 @@ partial class Fauna : Form {
           Directory.CreateDirectory(Path.GetDirectoryName(pref));
           Places.Write(pref+".v1",state.Serialize());
         } catch (UnauthorizedAccessException) {
-          MessageBox.Show("Sem acesso para salvar a seleção.");return;
+          WpfDialogs.Notice("Sem acesso para salvar a seleção.","GeoScan · Fauna",win32Owner:IsHandleCreated&&Visible?Handle:IntPtr.Zero,topmost:TopMost);return;
         } catch (IOException) {
-          MessageBox.Show("Erro salvando seleção.");
+          WpfDialogs.Notice("Erro salvando seleção.","GeoScan · Fauna",win32Owner:IsHandleCreated&&Visible?Handle:IntPtr.Zero,topmost:TopMost);
           return;
         }
       }
@@ -171,6 +171,9 @@ partial class Fauna : Form {
         Invalidate();
     };
     Shown += (s, e) => {
+#if GEOSCAN_VERIFY
+      if(WpfDialogs.DialogTestMode)return;
+#endif
       timer.Start();
       if(Session.Replay)Session.Play(this,Receive);else StartReader();
     };

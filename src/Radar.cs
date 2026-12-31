@@ -225,7 +225,7 @@ partial class Radar:Form {
  bool showTrail;
  bool returnHome {get{return session.returnHome;}set{session.returnHome=value;}}
  internal bool Returning {get{return returnHome&&trail.home!=null&&!showSites&&!showDrops&&!recovery.active;}}
- Form selector;
+ System.Windows.Window selector;
  readonly MiningState mining=new MiningState();
  internal int selected {get{return mining.Selected;}}
  int filter {get{return mining.Filter;}}
@@ -251,12 +251,12 @@ partial class Radar:Form {
  internal void SelectOres(int mask){
   mining.Select(mask);showTrail=returnHome=false;Invalidate();
  }
- void SaveSelection(){
+ void SaveSelection(System.Windows.Window owner=null){
   try{
    Directory.CreateDirectory(Path.GetDirectoryName(prefs));
    Places.Write(prefs+".v1",mining.WriteSelection());
   }catch(Exception ex){
-   MessageBox.Show("Filtro aplicado só nesta sessão. "+ex.Message);
+   ShowNotice("Filtro aplicado só nesta sessão. "+ex.Message,"GeoScan",owner);
   }
  }
  static Color DotColor(int k){return ColorTranslator.FromHtml("#"+colors[k]);}
@@ -265,7 +265,12 @@ partial class Radar:Form {
   using(var brush=new SolidBrush(DotColor(k)))g.FillEllipse(brush,x,y,d,d);
   if(k==3)using(var pen=new Pen(Color.FromArgb(211,222,228),1.25f))g.DrawEllipse(pen,x,y,d,d);
  }
- internal Action UiFilters=null,UiCommands=null;
+ internal Action UiFilters=null,UiCommands=null,UiExit=null;
+ internal Action<string,string,System.Windows.Window> UiNotice=null;
+ void ShowNotice(string message,string title="GeoScan",System.Windows.Window owner=null){
+  if(UiNotice!=null){UiNotice(message,title,owner);return;}
+  WpfDialogs.Notice(message,title,wpfOwner:owner,win32Owner:owner==null&&IsHandleCreated&&Visible?Handle:IntPtr.Zero,topmost:owner==null&&TopMost);
+ }
  internal bool Discreet;
  internal static List<string[]> SafeRows(List<string[]> rows){
   return rows.FindAll(r=>r.Length>0&&!r[0].StartsWith("minecraft:",StringComparison.Ordinal)&&r[0]!="drop"&&r[0]!="vein"&&r[0]!="focus");
@@ -280,49 +285,27 @@ partial class Radar:Form {
  void OpenSelector(){
   if(Discreet)return;
   if(UiFilters!=null){UiFilters();return;}
-  if(selector!=null){selector.Activate();return;}
-  var area=Screen.FromControl(this).WorkingArea;
-  int sx=Math.Max(area.Left,Math.Min(area.Right-416,Location.X+(Width-416)/2));
-  int sy=Math.Max(area.Top,Math.Min(area.Bottom-390,Location.Y+(Height-390)/2));
-  var f=selector=new Form{Text="GeoScan | Minérios",ClientSize=new Size(406,354),TopMost=true,
-   FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
-   StartPosition=detached?FormStartPosition.Manual:FormStartPosition.CenterScreen,
-   BackColor=BackColor,ForeColor=Color.White};
-  if(detached)f.Location=new Point(sx,sy);
-  f.Font=new Font("Segoe UI",10);
-  var mint=Color.FromArgb(103,239,201);
-  f.Controls.Add(new Label{Text="Minérios no radar",Left=20,Top=14,Width=360,Height=32,Font=new Font("Segoe UI",15,FontStyle.Bold),ForeColor=mint});
-  var status=new Label{Left=21,Top=46,Width=370,Height=26};
-  f.Controls.Add(status);
-  var checks=new CheckBox[MiningState.KindCount];
-  Func<string,int,int,Button> button=(text,left,width)=>{
-   var b=new Button{Text=text,Left=left,Top=299,Height=36,Width=width,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(28,48,56),ForeColor=Color.White};
-   b.FlatAppearance.BorderSize=0;f.Controls.Add(b);return b;
-  };
-  var all=button("Todos",20,82);var clear=button("Limpar",110,82);
-  var apply=button("Aplicar",264,122);apply.BackColor=mint;apply.ForeColor=BackColor;
-  Action update=()=>{
-   int n=Array.FindAll(checks,c=>c!=null&&c.Checked).Length;
-   apply.Enabled=n>0;
-   status.Text=n==0?"Escolha pelo menos um minério.":n+" de "+checks.Length+" selecionados. A seleção fica salva.";
-  };
-  for(int i=0;i<MiningState.KindCount;i++){
-   int k=i,x=20+(i%2)*188,y=78+(i/2)*42;
-   var c=checks[i]=new CheckBox{Left=x,Top=y,Width=178,Height=35,Text=labels[i],Checked=EnabledOre(i),
-    BackColor=Color.FromArgb(19,36,43),ForeColor=Ink(i),Padding=new Padding(8,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
-   c.Paint+=(o,e)=>{e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;Dot(e.Graphics,k,154,12,10);};
-   c.CheckedChanged+=(o,e)=>update();f.Controls.Add(c);
-  }
-  all.Click+=(o,e)=>Array.ForEach(checks,c=>c.Checked=true);
-  clear.Click+=(o,e)=>Array.ForEach(checks,c=>c.Checked=false);
-  apply.Click+=(o,e)=>{
-   int mask=0;for(int i=0;i<checks.Length;i++)if(checks[i].Checked)mask|=1<<i;
-   if(mask==0)return;
-   SelectOres(mask);SaveSelection();f.Close();
-  };
-  f.AcceptButton=apply;f.KeyPreview=true;f.KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Escape)f.Close();};
-  f.FormClosed+=(o,e)=>{selector=null;};
-  update();f.Show();f.Activate();
+  if(selector!=null){WpfDialogs.ActivateWindow(selector);return;}
+  var w=selector=WpfDialogs.CreateFilterWindow(
+   "GeoScan | Minérios","Minérios no radar",
+   labels,EnabledOre,
+   (values,win)=>{
+    int mask=0;for(int i=0;i<values.Length;i++)if(values[i])mask|=1<<i;
+    if(mask==0)return;
+    SelectOres(mask);SaveSelection(win);win.Close();
+   },
+   requireOne:true,
+   dotColors:colors,
+   showCount:true,
+   columns:2,
+   width:420,
+   win32Owner:detached&&IsHandleCreated&&Visible?Handle:IntPtr.Zero,
+   topmost:true,
+   modeless:true,
+   anchorBounds:detached?new Rectangle(Location,Size):(Rectangle?)null,
+   workingArea:detached?Screen.FromControl(this).WorkingArea:(Rectangle?)null);
+  w.Closed+=(o,e)=>{selector=null;};
+  w.Show();w.Activate();
  }
  internal static List<string[]> Nearest(List<string[]> sample,int mask=1023){
   return MiningState.Nearest(sample,mask);
@@ -447,10 +430,17 @@ partial class Radar:Form {
  }
  protected override void OnHandleCreated(EventArgs e){
   base.OnHandleCreated(e);
+#if GEOSCAN_VERIFY
+  if(WpfDialogs.DialogTestMode)return;
+#endif
   RegisterHotKeys();
  }
  protected override void OnHandleDestroyed(EventArgs e){
+#if GEOSCAN_VERIFY
+  if(!WpfDialogs.DialogTestMode)UnregisterHotKeys();
+#else
   UnregisterHotKeys();
+#endif
   base.OnHandleDestroyed(e);
  }
  void ToggleHomeNow(){
@@ -459,7 +449,7 @@ partial class Radar:Form {
   var old=trail.home;
   trail.ToggleHome(age.ElapsedMilliseconds>1400?null:data.Find(v=>v[0]=="player"));
   try{if(places!=null)places.SaveHome(trail.home);}
-  catch(Exception ex){trail.home=old;MessageBox.Show(ex.Message,"Falha ao salvar base");}
+  catch(Exception ex){trail.home=old;ShowNotice(ex.Message,"Falha ao salvar base");}
   if(trail.home==null)returnHome=false;
   Invalidate();
  }
@@ -583,6 +573,9 @@ partial class Radar:Form {
    if(dragging&&e.Button==MouseButtons.Left){dragging=false;Cursor=Cursors.Default;SavePosition();}
   };
   Shown+=(o,e)=>{
+#if GEOSCAN_VERIFY
+   if(WpfDialogs.DialogTestMode)return;
+#endif
    if(Session.Replay){
     Session.Play(this,line=>{var rows=new List<string[]>();if(line.Length>0)foreach(var r in line.Split('|'))rows.Add(r.Split(','));Sample(rows);});
     return;
@@ -612,7 +605,13 @@ partial class Radar:Form {
    }
    Place();if(age.ElapsedMilliseconds>1400&&data.Count!=0){health.Set(Health.Lost,"Amostra expirada");ClearReading();}
   };
-  FormClosing+=(o,e)=>{ChangeRoute();closing=true;timer.Stop();SavePosition();if(selector!=null)selector.Close();if(Environment.GetEnvironmentVariable("GEOSCAN_TEST")=="1")File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"paint.txt"),"visible="+painted+" live="+signals+" pos="+Location);StopReader();};
+  FormClosing+=(o,e)=>{ChangeRoute();closing=true;timer.Stop();
+#if GEOSCAN_VERIFY
+   if(!WpfDialogs.DialogTestMode)SavePosition();
+#else
+   SavePosition();
+#endif
+   if(selector!=null)selector.Close();if(Environment.GetEnvironmentVariable("GEOSCAN_TEST")=="1")File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"paint.txt"),"visible="+painted+" live="+signals+" pos="+Location);StopReader();};
  }
  static bool IsVisibleOnAnyScreen(Rectangle rect){
   foreach(var s in Screen.AllScreens){
@@ -952,7 +951,7 @@ partial class Radar:Form {
   if(Session.Replay){Application.Run(new Radar(Process.GetCurrentProcess(),40,40,0,true,true));return;}
   bool first;
   using(var signal=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\GeoScan.Radar.OpenFilters.v1",out first)){
-   if(!first){if(Session.Recording)MessageBox.Show("Feche a instância ativa antes de gravar.");else signal.Set();return;}
+   if(!first){if(Session.Recording)WpfDialogs.Notice("Feche a instância ativa antes de gravar.","GeoScan");else signal.Set();return;}
    // A previous build can still own the hotkeys during an in-place upgrade.
    using(var self=Process.GetCurrentProcess()){
     foreach(var other in Process.GetProcessesByName("GeoScan")){
@@ -968,7 +967,7 @@ partial class Radar:Form {
  }
  static void RunRadar(string[] args,System.Threading.EventWaitHandle signal){
   var games=Process.GetProcessesByName("Minecraft.Windows");
-  if(games.Length!=1||!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"locator.exe"))){MessageBox.Show("Abra seu mundo local no Minecraft e mantenha locator.exe junto ao radar.");return;}
+  if(games.Length!=1||!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"locator.exe"))){WpfDialogs.Notice("Abra seu mundo local no Minecraft e mantenha locator.exe junto ao radar.","GeoScan");return;}
   bool? modeArg=null;
   var nums=new List<int>();
   foreach(string a in args){

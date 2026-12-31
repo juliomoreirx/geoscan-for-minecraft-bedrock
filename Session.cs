@@ -45,7 +45,7 @@ static class Session {
      AppDomain.CurrentDomain.ProcessExit+=(s,e)=>{if(output!=null)output.Dispose();};
     }
     return true;
-   }catch(Exception ex){MessageBox.Show(ex.Message,"GeoScan · Sessão");return false;}
+   }catch(Exception ex){WpfDialogs.Notice(ex.Message,"GeoScan · Sessão");return false;}
   }
   return true;
  }
@@ -59,7 +59,7 @@ static class Session {
   try{
    if(!Valid(payload,module=="radar"))throw new InvalidDataException("Quadro desconhecido.");
    output.WriteLine(clock.ElapsedMilliseconds+"\t"+payload);
-  }catch(Exception ex){output=null;MessageBox.Show(ex.Message,"Gravação interrompida");}
+  }catch(Exception ex){output=null;WpfDialogs.Notice(ex.Message,"Gravação interrompida");}
  }
  internal static string ReadFrame(string line,bool radar,ref long due){
   int tab=line.IndexOf('\t');long stamp;
@@ -83,10 +83,10 @@ static class Session {
    input=File.OpenText(file);Header(input.ReadLine());window.Text+=" · Replay · "+dimension;
    timer.Tick+=(s,e)=>{
     try{int batch=0;while(payload!=null&&clock.ElapsedMilliseconds>=due&&batch++<32){apply(payload);next();}}
-    catch(Exception err){stop();apply("");MessageBox.Show(err.Message,"Replay interrompido");}
+    catch(Exception err){stop();apply("");WpfDialogs.Notice(err.Message,"Replay interrompido",win32Owner:window!=null&&window.IsHandleCreated&&window.Visible?window.Handle:IntPtr.Zero,topmost:window!=null&&window.TopMost);}
    };
    clock.Restart();timer.Start();next();
-  }catch(Exception ex){stop();MessageBox.Show(ex.Message,"Replay indisponível");}
+  }catch(Exception ex){stop();WpfDialogs.Notice(ex.Message,"Replay indisponível",win32Owner:window!=null&&window.IsHandleCreated&&window.Visible?window.Handle:IntPtr.Zero,topmost:window!=null&&window.TopMost);}
  }
 }
 

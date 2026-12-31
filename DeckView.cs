@@ -39,7 +39,6 @@ sealed class ScopeView:FrameworkElement {
  }
 }
 partial class Unified {
- static readonly System.Collections.Generic.Dictionary<string,Brush> cache=new System.Collections.Generic.Dictionary<string,Brush>();
  static Border Box(UIElement content,Brush fill,int pad){
   return new Border{Child=content,Background=fill,Padding=new Thickness(pad),CornerRadius=new CornerRadius(12)};
  }

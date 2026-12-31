@@ -3,9 +3,9 @@ $ErrorActionPreference="Stop"
 Push-Location $Root
 try{
  $build="build/probe-$Label"
+ if(Test-Path $build){Remove-Item $build -Recurse -Force}
  New-Item -ItemType Directory -Force $build|Out-Null
- $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
- & "$fx\csc.exe" /nologo "/lib:$fx\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /main:Probe "/out:$build\Probe.exe" "$PSScriptRoot\Probe.cs" MicroHud.cs Unified.cs Controls.cs WpfDialogs.cs DeckView.cs DeckData.cs Expedition.cs DeathHistory.cs Voice.cs /r:System.Speech.dll Journey.cs Trips.cs /resource:Bedrock.profile /resource:src/GeoScan.ico,GeoScan.ico Core\Places.cs Core\Recovery.cs Core\RadarSession.cs WorldMenu.cs ShortcutMap.cs Health.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs Core\FaunaState.cs Core\Journey.cs Session.cs src\Radar.cs fauna\Fauna.cs
+ dotnet build "$PSScriptRoot\Probe.csproj" -c Release -o $build
  if($LASTEXITCODE){throw 'compile'}
  # Session.DataRoot must never resolve to the player's installed profile.
  Set-Content -LiteralPath "$build/GeoScan.portable" -Value "Isolated test settings"

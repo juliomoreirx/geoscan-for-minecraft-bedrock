@@ -4,9 +4,9 @@ Faça um fork, crie uma branch para cada mudança e envie um pull request com o 
 
 ## Ambiente e compilação
 
-Use Windows x64, PowerShell 7, .NET Framework 4.x com WPF, compilador C# do Framework64 e LLVM-MinGW UCRT x64 com `clang++` no PATH. O empacotamento usa Windows Installer e makecab. Para os testes do núcleo, instale o SDK .NET 10.
+Use Windows x64, PowerShell 7 (ou Windows PowerShell 5.1), SDK .NET 10 com suporte a WPF e LLVM-MinGW UCRT x64 com `clang++` no PATH. O empacotamento usa Windows Installer e makecab.
 
-Na raiz de uma cópia limpa, execute os comandos abaixo. O build gera as edições em `dist` e também compila os painéis legados. O produto atual é a janela unificada.
+Na raiz de uma cópia limpa, execute os comandos abaixo. O build gera o aplicativo unificado e os pacotes distribuídos em `dist`.
 
 ```powershell
 ./Build.ps1

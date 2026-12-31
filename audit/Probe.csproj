@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>CA1416</NoWarn>
+    <StartupObject>Probe</StartupObject>
+    <AssemblyName>Probe</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\GeoScan.Core.csproj" />
+    <Compile Include="Probe.cs;..\MicroHud.cs;..\Unified.cs;..\Controls.cs;..\WpfDialogs.cs;..\DeckView.cs;..\DeckData.cs;..\Expedition.cs;..\DeathHistory.cs;..\Voice.cs;..\Journey.cs;..\Trips.cs;..\WorldMenu.cs;..\ShortcutMap.cs;..\Health.cs;..\EngineClient.cs;..\Session.cs;..\src\Radar.cs;..\fauna\Fauna.cs" />
+    <EmbeddedResource Include="..\Bedrock.profile" LogicalName="Bedrock.profile" />
+    <EmbeddedResource Include="..\src\GeoScan.ico" LogicalName="GeoScan.ico" />
+  </ItemGroup>
+</Project>

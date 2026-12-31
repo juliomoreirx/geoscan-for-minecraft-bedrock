@@ -4,21 +4,20 @@ using System.IO;
 using System.IO.Pipes;
 using System.Threading;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using System.Windows.Threading;
 
 sealed class EngineClient:IDisposable {
  [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
  readonly Process game;
- readonly Control owner;
+ readonly Dispatcher dispatcher;
  readonly string module,pipeName;
  readonly Action<string> receive;
  readonly Action discontinuity;
  volatile NamedPipeClientStream current;
  volatile bool stopped;
- public static bool Enabled{get{return Environment.GetEnvironmentVariable("GEOSCAN_LEGACY")!="1";}}
- public EngineClient(Process game,Control owner,string module,Action<string> receive,Action discontinuity=null){
+ public EngineClient(Process game,Dispatcher dispatcher,string module,Action<string> receive,Action discontinuity=null){
   this.discontinuity=discontinuity;
-  this.game=game;this.owner=owner;this.module=module;this.receive=receive;
+  this.game=game;this.dispatcher=dispatcher;this.module=module;this.receive=receive;
 #if PREVIEW
   pipeName="GeoScanPreview1-"
 #else
@@ -58,7 +57,7 @@ sealed class EngineClient:IDisposable {
  }
  void Deliver(string line){
   if(stopped)return;
-  try{owner.BeginInvoke((Action)(()=>{
+  try{dispatcher.BeginInvoke((Action)(()=>{
    if(stopped)return;
    int age;ulong token;var payload=Parse(line,module,GetTickCount64(),out age,out token);
    // Token 0 means an unreadable frame, not a new epoch.
@@ -79,7 +78,7 @@ sealed class EngineClient:IDisposable {
      try{pipe.Connect(200);}
      catch(TimeoutException){
       if(stopped)return;
-      using(Process.Start(new ProcessStartInfo(Path.Combine(Application.StartupPath,
+      using(Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
 #if PREVIEW
 "PreviewEngine.exe"
 #else

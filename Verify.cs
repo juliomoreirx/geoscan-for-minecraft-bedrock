@@ -1,39 +1,38 @@
 ﻿using GeoScan.Core;
 using System;
 using System.Diagnostics;
-using System.Windows.Forms;
 using System.Reflection;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
+using System.Windows.Threading;
 class Verify {
  static BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
- static object Get(Form f,string name){var field=f.GetType().GetField(name,flags);return field!=null?field.GetValue(f):f.GetType().GetProperty(name,flags).GetValue(f,null);}
+ static object Get(object f,string name){var field=f.GetType().GetField(name,flags);return field!=null?field.GetValue(f):f.GetType().GetProperty(name,flags).GetValue(f,null);}
+ static void Pump(){
+  var frame=new DispatcherFrame();
+  Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
+  Dispatcher.PushFrame(frame);
+ }
  static int Live(bool radar){
   var games=Process.GetProcessesByName("Minecraft.Windows");
   if(games.Length!=1)return 10;
-  using(var f=radar?(Form)Activator.CreateInstance(typeof(Radar),flags,null,new object[]{games[0],10,10,0,true,true},null):new Fauna()){
-   var handle=f.Handle;
+  using(var f=radar?(IDisposable)Radar.Embed(games[0]):new Fauna()){
    var health=(Health)Get(f,"health");
    try{
-    f.GetType().GetMethod("StartReader",flags).Invoke(f,radar?new object[]{0}:null);
+    f.GetType().GetMethod("StartReader",flags).Invoke(f,null);
     var clock=Stopwatch.StartNew();var stable=new Stopwatch();
     while(clock.ElapsedMilliseconds<25000){
-     Application.DoEvents();System.Threading.Thread.Sleep(25);
+     Pump();System.Threading.Thread.Sleep(25);
      if(health.State!=Health.Live||health.Expire()){stable.Reset();continue;}
      stable.Start();
      if(stable.ElapsedMilliseconds<3000)continue;
-     InputTests.Render(f,radar?"radar":"fauna");using(var bitmap=new Bitmap(f.Width,f.Height)){
-      f.DrawToBitmap(bitmap,new Rectangle(0,0,f.Width,f.Height));
-      bitmap.Save(radar?"build/realradar.png":"build/realfauna.png");
-     }
+     Deck deck=radar?((Radar)f).View():((Fauna)f).View();
+     Unified.RenderTest(deck,radar?"realradar":"realfauna");
      Console.WriteLine(health.State+" "+health.Detail+" Warden="+health.Monitored);return 0;
     }
     Console.WriteLine(health.State+" "+health.Detail);return 11;
    }finally{
     var engine=(EngineClient)Get(f,"engine");if(engine!=null)engine.Dispose();
-    var child=(Process)Get(f,"reader");
-    if(child!=null&&!child.HasExited&&child.ProcessName==(radar?"locator":"animals")){child.Kill();child.WaitForExit(2000);}
    }
   }
  }
@@ -56,12 +55,12 @@ class Verify {
    Session.Record(frames[0]);System.Threading.Thread.Sleep(300);Session.Record(frames[1]);return 0;
   }
   if(!Session.Init(new[]{"--replay",path},module))return 2;
-  using(var f=radar?(Form)Activator.CreateInstance(typeof(Radar),flags,null,new object[]{Process.GetCurrentProcess(),10,10,0,true,true},null):new Fauna()){
-   f.Opacity=0;f.ShowInTaskbar=false;f.Show();
+  using(var f=radar?(IDisposable)Radar.Embed(Process.GetCurrentProcess()):new Fauna()){
+   if(radar)((Radar)f).StartPanel();else ((Fauna)f).StartPanel();
    var clock=Stopwatch.StartNew();int n=0;
    while(clock.ElapsedMilliseconds<3500&&n<2){
-    Application.DoEvents();System.Threading.Thread.Sleep(5);
-    if(Get(f,"reader")!=null||Get(f,"engine")!=null)throw new Exception("Unexpected reader");
+    Pump();System.Threading.Thread.Sleep(5);
+    if(Get(f,"engine")!=null)throw new Exception("Unexpected reader");
     string got;
     if(radar){
      var rows=(List<string[]>)Get(f,"data");
@@ -78,7 +77,6 @@ class Verify {
     }
     if(!deck.HasPlayer||deck.Aim==null||deck.Aim.Name.IndexOf(radar?n==0?"Ferro":"Diamante":"Vaca")!=0)return 9;
     Unified.RenderTest(deck,module);
-    InputTests.Render(f,module);using(var img=new Bitmap(f.Width,f.Height))f.DrawToBitmap(img,f.ClientRectangle);
     Console.WriteLine(module+" frame "+n+" @"+clock.ElapsedMilliseconds+" ms");n++;
    }
    if(radar&&n==2){
@@ -110,7 +108,6 @@ class Verify {
     if(trail.home==null||((Radar)f).SuspendedWorld!=null||((CompassPoint)Get(f,"compass")).point[0]!=12)return 14;
     Console.WriteLine("Radar world switch and disconnect OK");
    }
-   f.Close();
    return n==2&&clock.ElapsedMilliseconds>=260?0:4;
   }
  }

@@ -7,7 +7,7 @@ using System.Windows;
 partial class Radar {
  internal bool Stereo {get{return pulse.Stereo;}set{pulse.Stereo=value;}}
  internal int AudibleLevel {
-  get{return pulse.Enabled&&soundTimer.Enabled&&health.Fresh&&health.Monitored&&threat!=null&&threat.range<=32&&!Session.Replay?threat.Level:0;}
+  get{return pulse.Enabled&&soundTimer.IsEnabled&&health.Fresh&&health.Monitored&&threat!=null&&threat.range<=32&&!Session.Replay?threat.Level:0;}
  }
 }
 partial class Unified {

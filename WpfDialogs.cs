@@ -11,7 +11,6 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
-using FormsIntegration = System.Windows.Forms.Integration;
 
 static class WpfDialogs {
  [DllImport("user32.dll")]
@@ -416,10 +415,6 @@ static class WpfDialogs {
   w.Loaded += delegate {
    if (checks.Count > 0) checks[0].Focus();
   };
-
-  if (modeless && Application.Current == null) {
-   FormsIntegration.ElementHost.EnableModelessKeyboardInterop(w);
-  }
   return w;
  }
 

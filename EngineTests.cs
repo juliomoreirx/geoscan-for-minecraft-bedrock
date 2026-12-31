@@ -2,7 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Windows.Forms;
+using System.Windows.Threading;
 using System.Threading;
 
 class EngineTests {
@@ -33,10 +33,9 @@ class EngineTests {
   bool killed=false,soak=!restart&&seconds>=1800;
   long start=-1;
   Console.WriteLine("UTC {0:o} requested {1}s continuous={2}",DateTime.UtcNow,seconds,soak);
-  using(var test=Process.Start(new ProcessStartInfo(Path.Combine(Application.StartupPath,"GeoScanEngine.exe"),game.Id.ToString()){CreateNoWindow=true,UseShellExecute=false}))
-  using(var form=new Form()){
-   var handle=form.Handle;
-   using(var radar=new EngineClient(game,form,"radar",s=>{
+  using(var test=Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScanEngine.exe"),game.Id.ToString()){CreateNoWindow=true,UseShellExecute=false})){
+   var disp=Dispatcher.CurrentDispatcher;
+   using(var radar=new EngineClient(game,disp,"radar",s=>{
     if(rh.Accept(s,true)&&rh.Monitored){
      if(lastR!=0)gap=Math.Max(gap,clock.ElapsedMilliseconds-lastR);
      lastR=clock.ElapsedMilliseconds;r++;
@@ -45,7 +44,7 @@ class EngineTests {
      if(restart&&Targets(s,true)==expectedR)matchR=true;
     }
    }))
-   using(var fauna=new EngineClient(game,form,"fauna",s=>{
+   using(var fauna=new EngineClient(game,disp,"fauna",s=>{
     if(fh.Accept(s,false)){
      if(lastF!=0)gap=Math.Max(gap,clock.ElapsedMilliseconds-lastF);
      lastF=clock.ElapsedMilliseconds;f++;
@@ -53,7 +52,10 @@ class EngineTests {
     }
    })){
     while(soak?start<0||clock.ElapsedMilliseconds-start<seconds*1000L:clock.Elapsed.TotalSeconds<seconds){
-     Application.DoEvents();Thread.Sleep(15);
+     var frame=new DispatcherFrame();
+     disp.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
+     Dispatcher.PushFrame(frame);
+     Thread.Sleep(15);
      if(soak){
       long now=clock.ElapsedMilliseconds;
       if(start<0&&Math.Min(lastR,lastF)>0&&now-Math.Min(lastR,lastF)<300){

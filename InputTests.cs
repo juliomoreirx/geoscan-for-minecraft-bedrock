@@ -1,9 +1,6 @@
 ﻿using System;
 using System.Text;
 using System.Runtime.InteropServices;
-using System.Drawing;
-using System.Windows.Forms;
-using System.Reflection;
 using System.Diagnostics;
 
 static class InputTests {
@@ -17,10 +14,11 @@ static class InputTests {
   var layouts=new IntPtr[32];
   int count=GetKeyboardLayoutList(layouts.Length,layouts);
   bool found=false;
-  using(var f=(Radar)Activator.CreateInstance(typeof(Radar),BindingFlags.NonPublic|BindingFlags.Instance,null,new object[]{Process.GetCurrentProcess(),10,10,0,true,true},null)){
-   var h=f.Handle;
-   if(!RegisterHotKey(h,150,3,67))throw new Exception("AltGr+C unavailable");
-   UnregisterHotKey(h,150);
+  using(var f=Radar.Embed(Process.GetCurrentProcess())){
+   var hud=new MicroHud();
+   var hwnd=new System.Windows.Interop.WindowInteropHelper(hud).EnsureHandle();
+   if(!RegisterHotKey(hwnd,150,3,67))throw new Exception("AltGr+C unavailable");
+   UnregisterHotKey(hwnd,150);
    for(int i=0;i<count;i++){
     var l=layouts[i];
     if((l.ToInt64()&65535)!=0x416)continue;
@@ -31,7 +29,6 @@ static class InputTests {
     if(n==1&&buf.ToString()=="₢")found=true;
    }
    if(!found)Console.WriteLine("SKIP ABNT2 unavailable");
-   var hud=new MicroHud();
    f.ShowTarget(hud);hud.Snapshot("build/micro-lost.png");
    string sample="player,1,20,4|angles,0,0|sections,30,decoded,10,confirmed,5|loot_ready|minecraft:diamond_ore,4,18,4,3.50,dy,-2";
    foreach(var extra in new[]{"","|warden,1,20,14"}){
@@ -40,23 +37,8 @@ static class InputTests {
     f.Sample(rows);f.ShowTarget(hud);
     hud.Snapshot(extra==""?"build/micro.png":"build/micro-warden.png");
    }
-   var hwnd=new System.Windows.Interop.WindowInteropHelper(hud).EnsureHandle();
    if((GetWindowLong(hwnd,-20)&0x08000020)!=0x08000020)throw new Exception("HUD mouse or focus");
    hud.Close();
-  }
- }
- public static void Render(Form form,string module){
-  foreach(int dpi in new[]{96,144}){
-   float scale=dpi/96f;
-   using(var b=new Bitmap((int)(form.ClientSize.Width*scale),(int)(form.ClientSize.Height*scale))){
-    b.SetResolution(dpi,dpi);
-    using(var g=Graphics.FromImage(b)){
-     g.Clear(form.BackColor);g.ScaleTransform(scale,scale);
-     var e=new PaintEventArgs(g,form.ClientRectangle);
-     form.GetType().GetMethod("OnPaint",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(form,new object[]{e});
-    }
-    b.Save("build/"+module+dpi+".png");
-   }
   }
  }
 }

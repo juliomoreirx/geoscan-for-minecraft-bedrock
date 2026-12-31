@@ -1,10 +1,10 @@
 ﻿using System;
 using System.IO;
-using System.Windows.Forms;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Collections.Generic;
+using System.Windows.Threading;
 
 static class Session {
  static readonly bool portable=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GeoScan.portable"));
@@ -69,24 +69,29 @@ static class Session {
   if(value.Length>0&&!new Health().Accept(value,radar))throw new InvalidDataException("Quadro inválido.");
   due=stamp;return value;
  }
- public static void Play(Form window,Action<string> apply){
-  var timer=new Timer{Interval=15};
+ sealed class ReplayHandle : IDisposable {
+  readonly Action stop;
+  public ReplayHandle(Action stop){this.stop=stop;}
+  public void Dispose(){stop();}
+ }
+ public static IDisposable Play(Action<string> apply){
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(15)};
   StreamReader input=null;long due=0;string payload=null;
-  Action stop=()=>{timer.Stop();if(input!=null)input.Dispose();};
-  window.FormClosed+=(s,e)=>{stop();timer.Dispose();};
+  Action stop=()=>{timer.Stop();if(input!=null){input.Dispose();input=null;}};
   Action next=()=>{
    var line=input.ReadLine();
-   if(line==null){stop();window.Text+=" · Fim";payload=null;return;}
+   if(line==null){stop();payload=null;return;}
    payload=ReadFrame(line,module=="radar",ref due);
   };
   try{
-   input=File.OpenText(file);Header(input.ReadLine());window.Text+=" · Replay · "+dimension;
+   input=File.OpenText(file);Header(input.ReadLine());
    timer.Tick+=(s,e)=>{
     try{int batch=0;while(payload!=null&&clock.ElapsedMilliseconds>=due&&batch++<32){apply(payload);next();}}
-    catch(Exception err){stop();apply("");WpfDialogs.Notice(err.Message,"Replay interrompido",win32Owner:window!=null&&window.IsHandleCreated&&window.Visible?window.Handle:IntPtr.Zero,topmost:window!=null&&window.TopMost);}
+    catch(Exception err){stop();apply("");WpfDialogs.Notice(err.Message,"Replay interrompido");}
    };
    clock.Restart();timer.Start();next();
-  }catch(Exception ex){stop();WpfDialogs.Notice(ex.Message,"Replay indisponível",win32Owner:window!=null&&window.IsHandleCreated&&window.Visible?window.Handle:IntPtr.Zero,topmost:window!=null&&window.TopMost);}
+  }catch(Exception ex){stop();WpfDialogs.Notice(ex.Message,"Replay indisponível");}
+  return new ReplayHandle(stop);
  }
 }
 

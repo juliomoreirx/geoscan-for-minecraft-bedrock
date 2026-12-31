@@ -73,8 +73,10 @@ partial class Radar {
    else if(Nearest(data,mining.Mask).Count==0&&Nearest(data).Count>0)v.Empty="Sem sinal no filtro";
   }
  }
- internal void StartPanel(){
-  var handle=Handle;ShowTray();soundTimer.Start();LoadSelection();StartReader(0);timer.Start();
+ internal void StartPanel(System.Windows.Window host=null){
+  AttachHost(host);ShowTray();soundTimer.Start();LoadSelection();
+  if(Session.Replay){replay=Session.Play(line=>{var rows=new List<string[]>();if(line.Length>0)foreach(var r in line.Split('|'))rows.Add(r.Split(','));Sample(rows);});return;}
+  StartReader();timer.Start();
  }
  internal ShortcutMap KeyMap {get{return shortcuts;}}
  internal void SaveKeys(char[] values){
@@ -204,13 +206,13 @@ partial class Radar {
 }
 partial class Fauna {
  internal FocusLock animalLock {get{return state.Focus;}}
- internal void StartPanel(){var handle=Handle;StartReader();}
  internal string[] Species {get{return names;}}
  internal bool Checked(int i){return state.Checked(i);}
- internal int FocusIndex {get{return state.FocusIndex;}set{search.SelectedIndex=value+1;}}
+ internal int FocusIndex {get{return state.FocusIndex;}set{state.FocusIndex=value;}}
  internal void ApplySpecies(bool[] values){
+  Directory.CreateDirectory(Path.GetDirectoryName(pref));
   Places.Write(pref+".v1",state.Serialize(values));
-  for(int i=0;i<values.Length;i++)list.SetItemChecked(i,values[i]);
+  for(int i=0;i<values.Length;i++)state.SetChecked(i,values[i]);
   FocusIndex=-1;
  }
  internal Deck View(){
@@ -223,8 +225,7 @@ partial class Fauna {
   var signals=new Dictionary<FaunaState.Spot,Signal>();
   foreach(var pt in view.Dots){
    int id=pt.Kind;
-   var c=palette[id%palette.Length];
-   var signal=new Signal(names[id],pt.X,pt.Y,pt.Z,c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2")){Key=pt.Key};
+   var signal=new Signal(names[id],pt.X,pt.Y,pt.Z,paletteHex[id%paletteHex.Length]){Key=pt.Key};
    signals.Add(pt,signal);
    v.Add(signal,false);
   }

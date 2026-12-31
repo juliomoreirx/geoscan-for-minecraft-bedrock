@@ -8,7 +8,7 @@ using System.Drawing;
 using System.IO;
 class Verify {
  static BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
- static object Get(Form f,string name){return f.GetType().GetField(name,flags).GetValue(f);}
+ static object Get(Form f,string name){var field=f.GetType().GetField(name,flags);return field!=null?field.GetValue(f):f.GetType().GetProperty(name,flags).GetValue(f,null);}
  static int Live(bool radar){
   var games=Process.GetProcessesByName("Minecraft.Windows");
   if(games.Length!=1)return 10;

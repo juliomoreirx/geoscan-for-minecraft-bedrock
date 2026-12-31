@@ -9,77 +9,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-class Recovery {
- readonly string file;
- public int[] target,last;
- public string stamp;
- public bool manual,active,failed;
-
- DateTime previous;
-
- public Recovery(string file){
-  this.file=file;
-  try{
-   if(!File.Exists(file))return;
-   var a=File.ReadAllText(file).Split('|');
-   int x,y,z;
-   if(a.Length!=5||!int.TryParse(a[0],out x)||!int.TryParse(a[1],out y)||!int.TryParse(a[2],out z)||Math.Abs((long)x)>30000000||Math.Abs((long)z)>30000000||y< -100||y>500)return;
-   DateTime date;
-   if((a[4]!="M"&&a[4]!="P")||
-      (!DateTime.TryParseExact("2000 "+a[3],"yyyy dd/MM HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out date)&&
-       !DateTime.TryParseExact("2000 "+a[3],"yyyy dd/MM HH:mm",CultureInfo.CurrentCulture,DateTimeStyles.None,out date))){
-    failed=true;return;
-   }
-   target=new[]{x,y,z};stamp=a[3];manual=a[4]=="M";
-  }catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
- }
- public void Save(int[] point,DateTime time,bool marked){
-  if(point==null)return;
-  target=(int[])point.Clone();stamp=time.ToLocalTime().ToString("dd/MM HH:mm",CultureInfo.InvariantCulture);manual=marked;
-  active=true;failed=false;
-  try{
-   Places.Write(file,String.Join("|",target)+"|"+stamp+"|"+(manual?"M":"P"));
-  }catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
- }
- public bool Observe(int[] here,DateTime now,bool burst=false){
-  bool save=burst&&last!=null&&(now-previous).TotalSeconds<2;
-  if(save)Save(here,now,false);
-  last=here;previous=now;return save;
- }
-}
-
-class CompassPoint {
- readonly string file;
- string pending,confirmed;
- public int[] point;
- public int dimension;
- public bool fresh,failed;
- public string World {get{return dimension==0?"Mundo superior":dimension==1?"Nether":"End";}}
- public CompassPoint(string path){
-  file=path;
-  try{if(File.Exists(file))Parse(File.ReadAllText(file));}catch(IOException){}catch(UnauthorizedAccessException){}
- }
- bool Parse(string line){
-  var a=line.Split(',');int x,y,z,d;
-  if(a.Length!=5||a[0]!="death"||!int.TryParse(a[1],out x)||!int.TryParse(a[2],out y)||!int.TryParse(a[3],out z)||!int.TryParse(a[4],out d)||d<0||d>2||Math.Abs((long)x)>30000000||Math.Abs((long)z)>30000000||Math.Abs((long)y)>2048)return false;
-  point=new[]{x,y,z};dimension=d;return true;
- }
- public bool Update(string[] row){
-  var line=row==null?null:String.Join(",",row);
-  fresh=false;
-  if(line==null||pending!=line){pending=line;return false;}
-  if(line=="death,none"){point=null;confirmed=line;return false;}
-  if(!Parse(line))return false;
-  fresh=true;
-  if(line==confirmed)return false;
-  bool changed=confirmed!=null;confirmed=line;failed=false;
-  try{
-   Places.Write(file,line);
-  }catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
-  return changed;
- }
-}
-
 class WardenPulse : IDisposable {
  readonly string path;
  readonly MemoryStream[] waves=new MemoryStream[3];
@@ -157,7 +86,7 @@ class WardenPulse : IDisposable {
 partial class Radar:Form {
  readonly Health health=new Health();
  internal Action AlertChanged=null;
- readonly LossGate gate=new LossGate();
+ LossGate gate {get{return session.gate;}}
  readonly LossWatch watch=new LossWatch();
  long threatSeen=-60000;
  // Drops live readings only. The world profile survives short gaps.
@@ -282,19 +211,19 @@ partial class Radar:Form {
   }
  }
 
- CompassPoint compass=new CompassPoint(null);
- bool manualView;
+ CompassPoint compass {get{return session.compass;}}
+ bool manualView {get{return session.manualView;}set{session.manualView=value;}}
  bool UsingCompass {get{return !manualView&&compass.point!=null;}}
- Recovery recovery=new Recovery(null);
+ Recovery recovery {get{return session.recovery;}}
  bool showDrops;
  Drops drops=new Drops();
  void ToggleDrops(){if(Discreet)return;showSites=false;showDrops=!showDrops;Invalidate();}
  void ToggleRecovery(){ClearDestination();showSites=false;showDrops=false;recovery.active=(manualView&&compass.point!=null)||!recovery.active;manualView=recovery.active&&compass.point==null&&recovery.target!=null;Invalidate();}
  void MarkRecovery(){ClearDestination();showSites=false;showDrops=false;manualView=true;recovery.Save(recovery.last,DateTime.UtcNow,true);Invalidate();}
 
- readonly Trail trail=new Trail();
+ Trail trail {get{return session.trail;}}
  bool showTrail;
- bool returnHome=false;
+ bool returnHome {get{return session.returnHome;}set{session.returnHome=value;}}
  internal bool Returning {get{return returnHome&&trail.home!=null&&!showSites&&!showDrops&&!recovery.active;}}
  Form selector;
  readonly MiningState mining=new MiningState();

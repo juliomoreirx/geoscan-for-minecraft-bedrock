@@ -7,14 +7,6 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
-// A short gap keeps the world profile; a long one suspends it.
-sealed class LossGate {
- public const int GraceMs=4000;
- long since=-1;
- public void Lost(long now){if(since<0)since=now;}
- public bool Expired(long now){return since>=0&&now-since>=GraceMs;}
- public void Clear(){since=-1;}
-}
 // Fires once each time Warden monitoring stays down after having worked.
 sealed class LossWatch {
  public const int DelayMs=1500;

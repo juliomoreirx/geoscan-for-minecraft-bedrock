@@ -3,73 +3,34 @@ using System;
 using System.IO;
 using System.Windows.Forms;
 
-// What a suspended world needs to continue where it stopped.
-partial class Stash {
- internal Places World;
- internal CompassPoint[] Deaths;
- internal bool Recovering,Manual,Returning;
- internal System.Collections.Generic.List<int[]> Points;
-}
 partial class Radar {
- Stash stash;
- partial void CaptureRoute(Stash s);
- partial void RestoreRoute(Stash s);
- internal string SuspendedWorld {get{return stash==null||places!=null?null:stash.World.Name;}}
- // Continuity is unknown: stop writing to the profile until the player confirms it.
+ readonly RadarSession session=new RadarSession();
+ Places places {get{return session.places;}}
+ int generation {get{return session.generation;}}
+ internal string SuspendedWorld {get{return session.SuspendedWorld;}}
  void Suspend(){
-  gate.Clear();
-  var keep=stash;
-  if(places!=null){
-   keep=new Stash{World=places,Deaths=deaths,Recovering=recovery.active,Manual=manualView,Returning=returnHome,
-    Points=new System.Collections.Generic.List<int[]>(trail.points)};
-   CaptureRoute(keep);
-  }
-  SetWorld(null);stash=keep;
+  session.Suspend(SetWorld);
   if(AlertChanged!=null)AlertChanged();
  }
  internal void Discontinuity(){Suspend();}
  internal void Resume(){
-  var s=stash;if(s==null)return;
-  if(health.State!=Health.Live||!health.Fresh)throw new InvalidOperationException("Aguarde a leitura ao vivo para retomar o mundo.");
-  SetWorld(s.World);
-  deaths=s.Deaths;compass=deaths[0];recovery.active=s.Recovering;manualView=s.Manual;returnHome=s.Returning;
-  trail.points.AddRange(s.Points);
-  RestoreRoute(s);
+  if(SuspendedWorld==null)return;
+  session.Resume(health.State==Health.Live&&health.Fresh,SetWorld);
+  ReopenRoute();
   if(AlertChanged!=null)AlertChanged();
  }
+ partial void ReopenRoute();
  partial void ChangeRoute();
  partial void StartHistory();
  partial void Recognize(System.Collections.Generic.List<string[]> rows);
- partial void ResetRecognition();
- partial void ClearDestination();
  partial void MoveRoute(int[] pos,bool death);
- Places places;
- CompassPoint[] deaths;
- int generation;
+ void ClearDestination(){session.ClearDestination();}
  void SetWorld(Places world){
-  var home=world==null?null:world.ReadHome();
-  var points=new CompassPoint[3];
-  for(int i=0;i<3;i++)points[i]=new CompassPoint(world==null?null:world.InDimension(i).Death);
-  var next=new Recovery(world==null?null:world.Manual);
-  ChangeRoute();ResetRecognition();
-  stash=null;gate.Clear();
-  places=world;deaths=points;compass=points[0];recovery=next;StartHistory();
-  trail.home=home;trail.points.Clear();away=manualView=returnHome=showTrail=showDrops=showSites=false;
-  drops=new Drops();arrival.Reset();chosen=null;generation++;Invalidate();
+  session.SetWorld(world,()=>ChangeRoute(),()=>StartHistory());
+  away=showTrail=showDrops=showSites=false;
+  drops=new Drops();arrival.Reset();chosen=null;Invalidate();
  }
- bool ReadDeath(string[] row){
-  int dim=0;
-  if(row!=null&&row.Length==5&&!int.TryParse(row[4],out dim))return false;
-  if(dim<0||dim>2)return false;
-  if(deaths==null)return compass.Update(dim==0?row:null);
-  bool changed=false;
-  for(int i=0;i<3;i++){
-   if(i==dim)changed=deaths[i].Update(row);
-   else deaths[i].Update(null);
-  }
-  if(dim!=0&&deaths[dim].fresh)compass.point=null;
-  return dim==0&&changed;
- }
+ bool ReadDeath(string[] row){return session.ReadDeath(row);}
  void ChooseWorld(bool import){
   int token=generation;
   try{

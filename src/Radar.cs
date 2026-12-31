@@ -297,7 +297,9 @@ partial class Radar:Form {
  bool returnHome=false;
  internal bool Returning {get{return returnHome&&trail.home!=null&&!showSites&&!showDrops&&!recovery.active;}}
  Form selector;
- internal int selected=(1<<10)-1;
+ readonly MiningState mining=new MiningState();
+ internal int selected {get{return mining.Selected;}}
+ int filter {get{return mining.Filter;}}
  static string prefsDir {get{
 #if PREVIEW
   return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"settings");
@@ -309,29 +311,21 @@ partial class Radar:Form {
  static string posPrefs {get{return Path.Combine(prefsDir,"posicao.txt");}}
  static string modePrefs {get{return Path.Combine(prefsDir,"modo.txt");}}
  static string topPrefs {get{return Path.Combine(prefsDir,"topo.txt");}}
- bool EnabledOre(int i){return (selected & (1<<i))!=0;}
+ bool EnabledOre(int i){return mining.Enabled(i);}
  void LoadSelection(){
   try{
    var path=File.Exists(prefs+".v1")?prefs+".v1":prefs;
    if(!File.Exists(path))return;
-   int mask=0;
-   foreach(string key in FilterConfig.Read(File.ReadAllLines(path),keys)){
-    int i=Array.IndexOf(keys,key);
-    if(i>=0)mask|=1<<i;
-   }
-   if(mask!=0)selected=mask;
+   mining.ReadSelection(File.ReadAllLines(path));
   }catch(InvalidDataException){}catch(IOException){}catch(UnauthorizedAccessException){}
  }
  internal void SelectOres(int mask){
-  if(mask<=0||mask>=(1<<keys.Length))throw new ArgumentOutOfRangeException("mask");
-  selected=mask;filter=-1;showTrail=returnHome=false;Invalidate();
+  mining.Select(mask);showTrail=returnHome=false;Invalidate();
  }
  void SaveSelection(){
-  var list=new List<string>();
-  for(int i=0;i<keys.Length;i++)if(EnabledOre(i))list.Add(keys[i]);
   try{
    Directory.CreateDirectory(Path.GetDirectoryName(prefs));
-   Places.Write(prefs+".v1",FilterConfig.Write(list));
+   Places.Write(prefs+".v1",mining.WriteSelection());
   }catch(Exception ex){
    MessageBox.Show("Filtro aplicado só nesta sessão. "+ex.Message);
   }
@@ -350,7 +344,7 @@ partial class Radar:Form {
  internal void Privacy(bool enabled){
   Discreet=enabled;
   if(enabled){
-   data=SafeRows(data);drops=new Drops();showDrops=false;filter=-1;
+   data=SafeRows(data);drops=new Drops();showDrops=false;mining.ClearFilter();
   }
   UpdateMicro();Invalidate();
  }
@@ -371,7 +365,7 @@ partial class Radar:Form {
   f.Controls.Add(new Label{Text="Minérios no radar",Left=20,Top=14,Width=360,Height=32,Font=new Font("Segoe UI",15,FontStyle.Bold),ForeColor=mint});
   var status=new Label{Left=21,Top=46,Width=370,Height=26};
   f.Controls.Add(status);
-  var checks=new CheckBox[keys.Length];
+  var checks=new CheckBox[MiningState.KindCount];
   Func<string,int,int,Button> button=(text,left,width)=>{
    var b=new Button{Text=text,Left=left,Top=299,Height=36,Width=width,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(28,48,56),ForeColor=Color.White};
    b.FlatAppearance.BorderSize=0;f.Controls.Add(b);return b;
@@ -383,7 +377,7 @@ partial class Radar:Form {
    apply.Enabled=n>0;
    status.Text=n==0?"Escolha pelo menos um minério.":n+" de "+checks.Length+" selecionados. A seleção fica salva.";
   };
-  for(int i=0;i<keys.Length;i++){
+  for(int i=0;i<MiningState.KindCount;i++){
    int k=i,x=20+(i%2)*188,y=78+(i/2)*42;
    var c=checks[i]=new CheckBox{Left=x,Top=y,Width=178,Height=35,Text=labels[i],Checked=EnabledOre(i),
     BackColor=Color.FromArgb(19,36,43),ForeColor=Ink(i),Padding=new Padding(8,0,0,0),TextAlign=ContentAlignment.MiddleLeft};
@@ -401,22 +395,12 @@ partial class Radar:Form {
   f.FormClosed+=(o,e)=>{selector=null;};
   update();f.Show();f.Activate();
  }
- int filter=-1;
  internal static List<string[]> Nearest(List<string[]> sample,int mask=1023){
-  var nearest=new Dictionary<int,string[]>();
-  foreach(var r in sample){
-   if(r.Length<5||!r[0].StartsWith("minecraft:"))continue;
-   int k=Array.FindIndex(keys,key=>r[0].Contains(key));
-   if(k<0||(mask&(1<<k))==0)continue;
-   if(!nearest.ContainsKey(k)||N(r[4])<N(nearest[k][4]))nearest[k]=r;
-  }
-  var result=new List<string[]>(nearest.Values);
-  result.Sort((a,b)=>N(a[4]).CompareTo(N(b[4])));
-  return result;
+  return MiningState.Nearest(sample,mask);
  }
  internal void NextFilter(){
   if(Discreet)return;
-  do{filter=(filter+2)%(keys.Length+1)-1;}while(filter>=0&&!EnabledOre(filter));
+  mining.NextFilter();
   showTrail=returnHome=false;Invalidate();
  }
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -847,7 +831,6 @@ partial class Radar:Form {
   using(var f=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
   using(var brush=new SolidBrush(col))g.DrawString(s,f,brush,x,y);
  }
- static string[] keys={"diamond","emerald","iron","coal","copper","gold","lapis","redstone","ancient","quartz"};
  static string[] labels={"Diamante","Esmeralda","Ferro","Carvão","Cobre","Ouro","Lápis-lazúli","Redstone","Detritos","Quartzo"};
  static string[] colors={"61EAFF","00D883","BFC4CA","000000","B47747","FFE300","729EFF","FF6474","D19E93","F6F2FF"};
  protected override void OnPaint(PaintEventArgs e){
@@ -961,7 +944,7 @@ partial class Radar:Form {
    var seen=new HashSet<int>();
    bool detail=false;
    foreach(var r in ores){
-    int k=Array.FindIndex(keys,s=>r[0].Contains(s));if(k<0||row>=8)continue;
+    int k=MiningState.Kind(r[0]);if(k<0||row>=8)continue;
     seen.Add(k);
     bool focus=filter<0?row==0:k==filter;
     var c=Ink(k);

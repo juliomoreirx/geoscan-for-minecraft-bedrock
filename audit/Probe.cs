@@ -89,7 +89,7 @@ partial class Unified {
   if(!u.warning.Text.StartsWith("WARDEN")||u.radar.View().Rows.Count!=1)throw new Exception("warden priority");
   Console.WriteLine("PASS Y -19 to 119, one base, separate history, stop preserves base, accessible arrival, Warden");
   var tmp=Path.GetFullPath("build/history-"+Guid.NewGuid().ToString("N"));
-  var lab=new Places(tmp,"Lab",0);var r=u.radar;r.BindTest(lab);
+  var lab=new Places(tmp,"Lab",0);var r=u.radar;r.recognitionRoot=tmp;r.BindTest(lab);
   Action<int> death=x=>{for(int j=0;j<2;j++)r.Sample(Probe.Rows(Probe.Base+"|death,"+x+",20,0,0"));};
   death(10);death(20);death(20);
   var log=r.Journal(false);var old=log.Load();

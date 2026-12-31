@@ -1,4 +1,5 @@
-﻿using System;
+﻿using GeoScan.Core;
+using System;
 using System.Diagnostics;
 using System.Threading;
 using System.IO;
@@ -45,7 +46,7 @@ class HealthTests {
     alarm.Tick(1,5,true);Expect(alarm.Failed&&played==0,"mute corrupt config");
     alarm.Toggle();alarm.Tick(1000,5,true);Expect(played==1&&!alarm.Failed,"explicit restore");
    }
-   Expect(WardenPulse.Channel(-Math.PI/2)==1&&WardenPulse.Channel(Math.PI/2)==2&&WardenPulse.Channel(2*Math.PI)==0,"pan angle");
+   Expect(WardenAlert.Channel(-Math.PI/2)==1&&WardenAlert.Channel(Math.PI/2)==2&&WardenAlert.Channel(2*Math.PI)==0,"pan angle");
    for(int side=0;side<3;side++)using(var tone=WardenPulse.Tone(side)){
     var bytes=tone.ToArray();long l=0,r=0;
     for(int i=44;i<bytes.Length;i+=4){l+=Math.Abs(BitConverter.ToInt16(bytes,i));r+=Math.Abs(BitConverter.ToInt16(bytes,i+2));}

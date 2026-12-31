@@ -48,50 +48,25 @@ partial class Unified {
   w.ShowDialog();
  }
  Window Dialog(string name,StackPanel content,int width=450){
-  var w=new Window{Title="GeoScan   /   "+name,Owner=OwnedWindows.Cast<Window>().FirstOrDefault(t=>t.IsActive)??this,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=bg,Width=width,SizeToContent=SizeToContent.Height,FontFamily=FontFamily};
-#if PREVIEW
-  w.ShowInTaskbar=true;w.Owner=null;w.WindowStartupLocation=WindowStartupLocation.CenterScreen;
-#endif
-  content.Margin=new Thickness(20);
-  var monitor=System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-  var pixels=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
-  double factor=Math.Min(zoom/100.0,(monitor.WorkingArea.Width/pixels-20)/width);
-  w.Width=width*factor;
-  content.LayoutTransform=new System.Windows.Media.ScaleTransform(factor,factor);
-  w.MaxHeight=monitor.WorkingArea.Height/pixels-10;
-  var h=Text(name,mint,19);h.Margin=new Thickness(0,0,0,14);content.Children.Add(h);w.Content=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
-  w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)w.Close();};
-  return w;
+  return WpfDialogs.CreateWindow("GeoScan   /   "+name,name,content,width,wpfOwner:ActiveOwner(),zoom:zoom);
  }
- static TextBox Field(string name){
-  var input=new TextBox{FontSize=15,Padding=new Thickness(8),Margin=new Thickness(0,3,0,10),Foreground=white,CaretBrush=mint,Background=surface,BorderBrush=muted};
-  AutomationProperties.SetName(input,name);return input;
- }
+ static TextBox Field(string name){return WpfDialogs.Field(name);}
  void Filters(bool animal){
-  var panel=new StackPanel();var w=Dialog(animal?"Filtrar espécies":"Filtrar minérios",panel,510);
-  string[] labels=animal?fauna.Species:radar.OreLabels;
-  var grid=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};
-  var checks=new List<CheckBox>();
-  for(int i=0;i<labels.Length;i++){
-   var box=new CheckBox{Content=labels[i],IsChecked=animal?fauna.Checked(i):(radar.selected&(1<<i))!=0,Foreground=white,FontSize=14,Margin=new Thickness(4,7,2,7)};
-   checks.Add(box);grid.Children.Add(box);
-  }
-  panel.Children.Add(grid);
-  var message=Text("",warn,12);panel.Children.Add(message);
-  var buttons=new WrapPanel();panel.Children.Add(buttons);
-  buttons.Children.Add(ActionButton("Todos",()=>checks.ForEach(c=>c.IsChecked=true)));
-  buttons.Children.Add(ActionButton("Limpar",()=>checks.ForEach(c=>c.IsChecked=false)));
-  buttons.Children.Add(ActionButton("Cancelar",w.Close));
-  var save=ActionButton("Aplicar",()=>{
-   var values=checks.Select(c=>c.IsChecked==true).ToArray();
-   if(!animal&&!values.Any(v=>v)){message.Text="Escolha pelo menos um minério.";return;}
-   try{
+  var name=animal?"Filtrar espécies":"Filtrar minérios";
+  var w=WpfDialogs.CreateFilterWindow(
+   "GeoScan   /   "+name,name,
+   animal?fauna.Species:radar.OreLabels,
+   i=>animal?fauna.Checked(i):(radar.selected&(1<<i))!=0,
+   (values,win,setErr)=>{
     if(animal)fauna.ApplySpecies(values);
-    else radar.ApplyOres(values.Select((value,i)=>value?1<<i:0).Sum());
-    UseAnimals(animal);w.Close();
-   }catch(Exception ex){message.Text=ex.Message;}
-  });
-  save.IsDefault=true;save.Background=mint;save.Foreground=bg;buttons.Children.Add(save);w.ShowDialog();
+    else radar.ApplyOres(values.Select((value,i)=>value?1<<i:0).Sum(),win);
+    UseAnimals(animal);win.Close();
+   },
+   requireOne:!animal,
+   wpfOwner:ActiveOwner(),
+   zoom:zoom);
+  activeFilters=w;
+  try{w.ShowDialog();}finally{activeFilters=null;}
  }
  void SearchAnimal(){
   var panel=new StackPanel();var w=Dialog("Buscar animal",panel);
@@ -111,15 +86,17 @@ partial class Unified {
  }
  void ProfileDialog(bool import){
   int token=radar.Generation;
-  var panel=new StackPanel();var w=Dialog(import?"Importar cópia da morte antiga":"Escolher perfil do mundo",panel);
-  var info=Text(import?"O arquivo original será preservado.":"Confirme o mundo atual. Pontos temporários serão descartados.",muted,13);info.TextWrapping=TextWrapping.Wrap;panel.Children.Add(info);
-  var input=Field("Nome do mundo");panel.Children.Add(input);
-  var list=new StackPanel();foreach(string world in radar.Worlds){var name=world;list.Children.Add(ActionButton(world,()=>input.Text=name));}
-  panel.Children.Add(new ScrollViewer{Content=list,MaxHeight=175,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-  var err=Text("",warn,13);err.TextWrapping=TextWrapping.Wrap;panel.Children.Add(err);
-  var save=ActionButton(import?"Importar":"Ativar perfil",()=>{
-   try{radar.Bind(input.Text,token,import);w.Close();}catch(Exception ex){err.Text=ex.Message;}
-  });save.IsDefault=true;panel.Children.Add(save);w.ShowDialog();
+  var name=import?"Importar cópia da morte antiga":"Escolher perfil do mundo";
+  var w=WpfDialogs.CreateWorldProfileWindow(
+   "GeoScan   /   "+name,name,
+   import?"O arquivo original será preservado.":"Confirme o mundo atual. Pontos temporários serão descartados.",
+   import?"Importar":"Ativar perfil",
+   "",
+   radar.Worlds,
+   (world,win,setErr)=>{radar.Bind(world,token,import);win.Close();},
+   wpfOwner:ActiveOwner(),
+   zoom:zoom);
+  w.ShowDialog();
  }
  void KeysDialog(){
   var panel=new StackPanel();var w=Dialog("Atalhos globais",panel);
@@ -254,7 +231,9 @@ partial class Unified {
   foreach(string group in new[]{"Agora","Buscar","Lugares","Ajustes"}){
    string g=group;groups.Children.Add(ActionButton(g,()=>{filter=g;input.Clear();refresh();}));
   }
-  input.TextChanged+=(s,e)=>refresh();refresh();w.Loaded+=(s,e)=>input.Focus();w.ShowDialog();
+  input.TextChanged+=(s,e)=>refresh();refresh();w.Loaded+=(s,e)=>input.Focus();
+  activeCommands=w;
+  try{w.ShowDialog();}finally{activeCommands=null;}
  }
  static bool Match(string label,string query){
   return query.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries).All(word=>

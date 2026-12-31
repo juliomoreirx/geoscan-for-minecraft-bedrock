@@ -19,7 +19,8 @@ try {
   $app="$out/$($item.app).exe"
   clang++ "-DGEOSCAN_PACKAGE=$profile" -O3 -std=c++20 -static $item.cpp -o $reader
   if($LASTEXITCODE){throw $reader}
-  $flags=@($item.flags);if($item.reader -eq "locator"){$flags+=@("MicroHud.cs","/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF","/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll","WorldMenu.cs","ShortcutMap.cs")}
+  $flags=@($item.flags)+@("/lib:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF","/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,WindowsFormsIntegration.dll","WpfDialogs.cs")
+  if($item.reader -eq "locator"){$flags+=@("MicroHud.cs","WorldMenu.cs","ShortcutMap.cs")}
   & $csc /nologo /target:winexe "/out:$app" @flags /resource:Bedrock.profile Session.cs EngineClient.cs Core\Navigation.cs Core\RadarRules.cs Core\Mining.cs Core\FaunaState.cs Core\Journey.cs Core\Places.cs Core\Recovery.cs Core\RadarSession.cs Health.cs ($item.cs.Replace("/","\"))
   if($LASTEXITCODE){throw $app}
   $doc="$out/LEIA-ME$([IO.Path]::GetExtension($item.doc))"

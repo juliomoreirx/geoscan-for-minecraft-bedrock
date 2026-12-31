@@ -50,16 +50,8 @@ partial class Fauna {
  }
 }
 partial class Unified : Window {
- internal static Brush Ink(string hex){
-  if(SystemParameters.HighContrast){
-   if(hex=="061216"||hex=="0A171D"||hex=="12262C")return SystemColors.WindowBrush;
-   if(hex=="59F3C5")return SystemColors.WindowTextBrush;
-   return SystemColors.WindowTextBrush;
-  }
-  if(cache==null)return (Brush)new BrushConverter().ConvertFromString("#"+hex);
-  Brush b;if(!cache.TryGetValue(hex,out b)){b=(Brush)new BrushConverter().ConvertFromString("#"+hex);b.Freeze();cache.Add(hex,b);}return b;
- }
- internal static readonly Brush bg=Ink("0A171D"),surface=Ink("12262C"),mint=Ink("59F3C5"),muted=Ink("96B7C6"),white=Ink("F4FBF9"),warn=Ink("FFC75B");
+ internal static Brush Ink(string hex){return WpfDialogs.Ink(hex);}
+ internal static readonly Brush bg=WpfDialogs.Bg,surface=WpfDialogs.Surface,mint=WpfDialogs.Mint,muted=WpfDialogs.Muted,white=WpfDialogs.White,warn=WpfDialogs.Warn;
  readonly Radar radar;
  readonly Fauna fauna;
  readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(160)};
@@ -69,28 +61,31 @@ partial class Unified : Window {
  readonly TextBlock status,warning;
  readonly Border left,right;
 
- bool ending,animals;
- static TextBlock Text(string s,Brush color,int size){
-  return new TextBlock{Text=s,Foreground=color,FontSize=size,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold};
+ bool ending,confirmingExit,animals;
+ Window activeFilters,activeCommands;
+ Window ActiveDialog(){return WpfDialogs.DeepestOwned(this);}
+ Window ActiveOwner(){return ActiveDialog()??(IsLoaded?this:null);}
+ void ShowNotice(string message,string title="GeoScan",Window owner=null){
+  WpfDialogs.Notice(message,title,wpfOwner:(owner!=null&&owner.IsLoaded)?owner:ActiveOwner(),zoom:zoom);
  }
- static Button ActionButton(string text,Action action){
-  var b=new Button{Content=text,Background=surface,Foreground=white,BorderThickness=new Thickness(0),Padding=new Thickness(10,5,10,5),Margin=new Thickness(2),FontSize=13,FontWeight=FontWeights.SemiBold,Cursor=System.Windows.Input.Cursors.Hand};
-  var wrap=new FrameworkElementFactory(typeof(Border));
-  wrap.SetValue(Border.CornerRadiusProperty,new CornerRadius(7));
-  wrap.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
-  wrap.SetValue(Border.BorderThicknessProperty,new Thickness(2));
-  wrap.SetValue(Border.BorderBrushProperty,new TemplateBindingExtension(Control.BorderBrushProperty));
-  b.BorderBrush=SystemParameters.HighContrast?white:Brushes.Transparent;
-  wrap.SetValue(Border.PaddingProperty,new TemplateBindingExtension(Control.PaddingProperty));
-  var content=new FrameworkElementFactory(typeof(ContentPresenter));
-  content.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
-  var fit=new FrameworkElementFactory(typeof(Viewbox));fit.SetValue(Viewbox.StretchDirectionProperty,StretchDirection.DownOnly);fit.AppendChild(content);wrap.AppendChild(fit);b.Template=new ControlTemplate(typeof(Button)){VisualTree=wrap};
-  Action style=()=>b.BorderBrush=b.IsKeyboardFocused?(SystemParameters.HighContrast?SystemColors.HighlightBrush:warn):b.IsMouseOver?mint:SystemParameters.HighContrast?white:Brushes.Transparent;
-  b.IsKeyboardFocusedChanged+=delegate{style();};
-  b.MouseEnter+=delegate{style();};b.MouseLeave+=delegate{style();};
-  b.Click+=(o,e)=>action();
-  return b;
+ bool ConfirmExit(Window owner=null){
+  if(confirmingExit)return false;
+  confirmingExit=true;
+  try{
+   return WpfDialogs.Confirm("Encerrar o GeoScan? O Minecraft continuará aberto.","GeoScan",wpfOwner:(owner!=null&&owner.IsLoaded)?owner:ActiveOwner(),zoom:zoom);
+  }finally{confirmingExit=false;}
  }
+ internal void RequestExit(){
+  if(ending||confirmingExit||!IsLoaded)return;
+  var modal=ActiveDialog();
+  if(modal==null){Close();return;}
+  if(!ConfirmExit(modal))return;
+  ending=true;
+  WpfDialogs.CloseOwned(this);
+  Dispatcher.BeginInvoke(new Action(()=>{if(IsLoaded)Close();}));
+ }
+ static TextBlock Text(string s,Brush color,int size){return WpfDialogs.Text(s,color,size);}
+ static Button ActionButton(string text,Action action){return WpfDialogs.ActionButton(text,action);}
  readonly DeckView mines=new DeckView(), wildlife=new DeckView();
  readonly StackPanel panels;
  readonly System.Windows.Controls.Primitives.UniformGrid tools;
@@ -309,8 +304,25 @@ partial class Unified : Window {
 
 
   radar.RouteHud=radar.DrawRoute;
-  radar.UiFilters=()=>Filters(false);
-  radar.UiCommands=()=>Commands();
+  radar.UiFilters=()=>Dispatcher.BeginInvoke(new Action(()=>{
+   if(ending||confirmingExit||!IsLoaded)return;
+   if(activeFilters!=null){WpfDialogs.ActivateWindow(activeFilters);return;}
+   var modal=ActiveDialog();
+   if(modal!=null){WpfDialogs.ActivateWindow(modal);return;}
+   Filters(false);
+  }));
+  radar.UiCommands=()=>Dispatcher.BeginInvoke(new Action(()=>{
+   if(ending||confirmingExit||!IsLoaded)return;
+   if(activeCommands!=null){WpfDialogs.ActivateWindow(activeCommands);return;}
+   var modal=ActiveDialog();
+   if(modal!=null){WpfDialogs.ActivateWindow(modal);return;}
+   Commands();
+  }));
+  radar.UiExit=()=>Dispatcher.BeginInvoke(new Action(RequestExit));
+  radar.UiNotice=(message,title,owner)=>{
+   if(Dispatcher.CheckAccess())ShowNotice(message,title,owner);
+   else Dispatcher.BeginInvoke(new Action(()=>ShowNotice(message,title,owner)));
+  };
   try{radar.HudBottom=File.Exists(Preference("hud-pos"))&&File.ReadAllText(Preference("hud-pos")).Trim()=="bottom";}catch(IOException){}catch(UnauthorizedAccessException){}
   PreviewKeyDown+=(o,e)=>{
    if(e.Key==Key.F6&&Keyboard.Modifiers==ModifierKeys.None){JumpTarget();e.Handled=true;return;}
@@ -354,9 +366,9 @@ partial class Unified : Window {
 #endif
   };
   timer.Tick+=(o,e)=>Tick();
-  radar.FormClosed+=(o,e)=>{if(!ending){ending=true;Dispatcher.BeginInvoke(new Action(Close));}};
+  radar.FormClosed+=(o,e)=>{if(!ending){ending=true;Dispatcher.BeginInvoke(new Action(()=>{WpfDialogs.CloseOwned(this);if(IsLoaded)Close();}));}};
   Closing+=(o,e)=>{
-   if(!ending&&MessageBox.Show(this,"Encerrar o GeoScan? O Minecraft continuará aberto.","GeoScan",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
+   if(!ending&&!ConfirmExit(this)){e.Cancel=true;return;}
    StopVoice();SaveLayout();ending=true;timer.Stop();if(!radar.IsDisposed)radar.Close();fauna.Close();
   };
  }

@@ -43,6 +43,7 @@ class Verify {
   if(args[0]=="journey"){Radar.CharacterizeJourney();return 0;}
   if(args[0]=="fauna-state"){Fauna.CharacterizeFauna();return 0;}
   if(args[0]=="mining"){Radar.CharacterizeMining();return 0;}
+  if(args[0]=="dialogs"){DialogTests.Run();return 0;}
   if(args[0]=="characterize"){RadarCharacterization.Run();return 0;}
   if(args[0]=="resume")return Radar.TestResume();
   if(args[0]=="health"){HealthTests.Run();InputTests.Run();return 0;}

@@ -31,31 +31,40 @@ partial class Radar {
   drops=new Drops();arrival.Reset();chosen=null;Invalidate();
  }
  bool ReadDeath(string[] row){return session.ReadDeath(row);}
+ internal int ReadLegacyDeathDimension(out string legacy){
+  legacy=Path.Combine(prefsDir,"ultima-morte.csv");
+  var fields=File.ReadAllText(legacy).Trim().Split(',');
+  int dim;
+  if(fields.Length!=5||!int.TryParse(fields[4],out dim)||dim<0||dim>2)throw new InvalidDataException("Morte antiga inválida.");
+  return dim;
+ }
  void ChooseWorld(bool import){
   int token=generation;
   try{
-   using(var f=new Form{Text="GeoScan · Perfil do mundo",Width=430,Height=220,
-     StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
-    var box=new ComboBox{Left=16,Top=68,Width=380,Text=places==null?"":places.Name};
-    box.Items.AddRange(Places.List(prefsDir));
-    string legacy=Path.Combine(prefsDir,"ultima-morte.csv");
-    int dim=0;
-    if(import){
-     var fields=File.ReadAllText(legacy).Trim().Split(',');
-     if(fields.Length!=5||!int.TryParse(fields[4],out dim)||dim<0||dim>2)throw new InvalidDataException("Morte antiga inválida.");
-    }
-    var ok=new Button{Text=import?"Importar cópia":"Ativar perfil",Left=246,Top=116,Width=150,Height=34,DialogResult=DialogResult.OK};
-    var cancel=new Button{Text="Cancelar",Left=16,Top=116,Width=110,Height=34,DialogResult=DialogResult.Cancel};
-    f.Controls.AddRange(new Control[]{box,ok,cancel,new Label{Left=16,Top=15,Width=382,Height=49,
-     Text=import?"Copiar morte antiga ("+new[]{"Mundo superior","Nether","End"}[dim]+"). Selecione ou digite o perfil de destino. O original será mantido.":"Confirme o mundo atual ou digite um novo nome. Ao trocar de mundo, selecione o perfil novamente. Pontos temporários serão descartados."}});
-    f.AcceptButton=ok;f.CancelButton=cancel;
-    if(f.ShowDialog()!=DialogResult.OK)return;
-    var selected=new Places(prefsDir,box.Text,dim);
-    if(import){selected.Import(legacy);MessageBox.Show("Cópia importada em "+selected.Name+". Ative o perfil para consultar.");return;}
-    if(token!=generation||health.State!=Health.Live)throw new InvalidOperationException("A leitura mudou. Confirme novamente ao vivo.");
-    selected.Create();SetWorld(selected);
-   }
-  }catch(Exception ex){MessageBox.Show(ex.Message,"GeoScan · Perfil");}
+   string legacy=null;
+   int dim=import?ReadLegacyDeathDimension(out legacy):0;
+   var w=WpfDialogs.CreateWorldProfileWindow(
+    "GeoScan · Perfil do mundo",
+    import?"Importar cópia da morte antiga":"Perfil do mundo",
+    import?"Copiar morte antiga ("+new[]{"Mundo superior","Nether","End"}[dim]+"). Selecione ou digite o perfil de destino. O original será mantido.":"Confirme o mundo atual ou digite um novo nome. Ao trocar de mundo, selecione o perfil novamente. Pontos temporários serão descartados.",
+    import?"Importar cópia":"Ativar perfil",
+    places==null?"":places.Name,
+    Places.List(prefsDir),
+    (name,win,setErr)=>{
+     var selected=new Places(prefsDir,name,dim);
+     if(import){
+      selected.Import(legacy);
+      ShowNotice("Cópia importada em "+selected.Name+". Ative o perfil para consultar.","GeoScan · Perfil",win);
+      win.Close();
+      return;
+     }
+     if(token!=generation||health.State!=Health.Live)throw new InvalidOperationException("A leitura mudou. Confirme novamente ao vivo.");
+     selected.Create();SetWorld(selected);win.Close();
+    },
+    win32Owner:IsHandleCreated&&Visible?Handle:IntPtr.Zero,
+    topmost:TopMost);
+   w.ShowDialog();
+  }catch(Exception ex){ShowNotice(ex.Message,"GeoScan · Perfil");}
  }
  void AddWorldMenu(ContextMenuStrip menu){
   var item=new ToolStripMenuItem();
@@ -64,7 +73,7 @@ partial class Radar {
   item.DropDownItems.Add("Importar morte antiga…",null,(o,e)=>ChooseWorld(true));
   menu.Items.Insert(0,item);
   var resume=new ToolStripMenuItem();
-  resume.Click+=(o,e)=>{try{Resume();}catch(Exception ex){MessageBox.Show(ex.Message,"GeoScan · Perfil");}};
+  resume.Click+=(o,e)=>{try{Resume();}catch(Exception ex){ShowNotice(ex.Message,"GeoScan · Perfil");}};
   menu.Items.Insert(1,resume);
   menu.Opening+=(o,e)=>{
    resume.Visible=SuspendedWorld!=null;resume.Text="Retomar mundo · "+SuspendedWorld;

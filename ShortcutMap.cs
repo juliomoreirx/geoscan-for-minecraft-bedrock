@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Windows.Forms;
 
 sealed class ShortcutMap {
  const string defaults=" GHBMFDRLSCN";
@@ -46,10 +45,11 @@ partial class Radar {
  ShortcutMap shortcuts=new ShortcutMap(Path.Combine(prefsDir,"atalhos.txt"));
  bool askingExit;
  void AskExit(){
+  if(UiExit!=null){UiExit();return;}
   if(askingExit)return;
   askingExit=true;
   try{
-   if(MessageBox.Show("Encerrar o GeoScan? O Minecraft continuará aberto.","GeoScan",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes&&!IsDisposed)Close();
+   if(WpfDialogs.Confirm("Encerrar o GeoScan? O Minecraft continuará aberto.","GeoScan",win32Owner:IsHandleCreated&&Visible?Handle:IntPtr.Zero,topmost:TopMost)&&!IsDisposed)Close();
   }finally{askingExit=false;}
  }
 }
